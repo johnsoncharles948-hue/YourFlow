@@ -425,7 +425,10 @@ class VideosActivity : ComponentActivity() {
                                     castMessage = "Conectando a ${device.name}..."
                                     scope.launch {
                                         try {
-                                            val path = video.filePath
+                                            val scannedPath = if (video.filePath.isNullOrBlank()) {
+                                                DLNACast.scanLocalVideos(context).firstOrNull { it.id == video.id.toString() }?.path
+                                            } else null
+                                            val path = video.filePath ?: scannedPath
                                             if (path.isNullOrBlank() || !File(path).isFile || !File(path).canRead()) {
                                                 throw IllegalStateException("O Android não forneceu um caminho de arquivo acessível para este vídeo.")
                                             }
