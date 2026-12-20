@@ -25,6 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -45,6 +48,9 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.yinnho.upnpcast.DLNACast
+import kotlinx.coroutines.launch
+import java.io.File
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
@@ -60,7 +66,8 @@ private data class LocalVideo(
     val path: String,
     val category: String,
     val displayTitle: String = title,
-    val posterUrl: String? = null
+    val posterUrl: String? = null,
+    val filePath: String? = null
 )
 
 class VideosActivity : ComponentActivity() {
@@ -68,6 +75,7 @@ class VideosActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(10, 11, 15)
         window.navigationBarColor = android.graphics.Color.rgb(10, 11, 15)
+        DLNACast.init(applicationContext)
         setContent { VideosHome(onBack = { finish() }) }
     }
 
@@ -321,6 +329,13 @@ class VideosActivity : ComponentActivity() {
     @Composable
     private fun VideoPlayback(video: LocalVideo, onBack: () -> Unit) {
         val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var showCastDialog by remember { mutableStateOf(false) }
+        var searchingDevices by remember { mutableStateOf(false) }
+        var castDevices by remember { mutableStateOf(emptyList<DLNACast.Device>()) }
+        var castMessage by remember { mutableStateOf("") }
+        var castingDevice by remember { mutableStateOf<DLNACast.Device?>(null) }
+        var castBusy by remember { mutableStateOf(false) }
         val player = remember(video.id) { ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(video.uri))
             prepare()
@@ -338,8 +353,111 @@ class VideosActivity : ComponentActivity() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Voltar", tint = Color.White) }
-                Text(video.displayTitle, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(video.displayTitle, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+                IconButton(onClick = {
+                    showCastDialog = true
+                    searchingDevices = true
+                    castMessage = "Procurando TVs e dispositivos compatíveis na mesma rede Wi-Fi..."
+                    scope.launch {
+                        try {
+                            castDevices = DLNACast.search(timeout = 6000L)
+                            castMessage = if (castDevices.isEmpty()) "Nenhuma TV compatível encontrada. Confira se o celular e a TV estão no mesmo Wi-Fi e se o recurso DLNA/Media Renderer está ativado na televisão." else "Selecione onde deseja reproduzir."
+                        } catch (error: Exception) {
+                            castMessage = "Não foi possível procurar dispositivos: \${error.message ?: "erro de rede"}"
+                        } finally { searchingDevices = false }
+                    }
+                }) { Icon(Icons.Default.Cast, "Transmitir para TV", tint = Color.White) }
             }
+            if (castingDevice != null) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color(0xDD171922)).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Transmitindo para \${castingDevice!!.name}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("O celular está funcionando como controle.", color = Color(0xFFB7C8F5), fontSize = 10.sp)
+                    }
+                    IconButton(enabled = !castBusy, onClick = {
+                        castBusy = true
+                        scope.launch { runCatching { DLNACast.pause() }; castBusy = false }
+                    }) { Icon(Icons.Default.Pause, "Pausar na TV", tint = Color.White) }
+                    IconButton(enabled = !castBusy, onClick = {
+                        castBusy = true
+                        scope.launch { runCatching { DLNACast.play() }; castBusy = false }
+                    }) { Icon(Icons.Default.PlayArrow, "Continuar na TV", tint = Color.White) }
+                    IconButton(enabled = !castBusy, onClick = {
+                        castBusy = true
+                        scope.launch {
+                            runCatching { DLNACast.stop() }
+                            castingDevice = null
+                            castBusy = false
+                        }
+                    }) { Icon(Icons.Default.Stop, "Parar na TV", tint = Color.White) }
+                }
+            }
+        }
+        if (showCastDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!searchingDevices && !castBusy) showCastDialog = false },
+                title = { Text("Transmitir para TV") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(castMessage, fontSize = 13.sp)
+                        if (searchingDevices) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                Text("Buscando dispositivos...")
+                            }
+                        }
+                        castDevices.forEach { device ->
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !castBusy,
+                                onClick = {
+                                    castBusy = true
+                                    castMessage = "Conectando a \${device.name}..."
+                                    scope.launch {
+                                        try {
+                                            val path = video.filePath
+                                            if (path.isNullOrBlank() || !File(path).isFile || !File(path).canRead()) {
+                                                throw IllegalStateException("O Android não forneceu um caminho de arquivo acessível para este vídeo.")
+                                            }
+                                            DLNACast.castLocalFile(path, device, video.displayTitle)
+                                            player.pause()
+                                            castingDevice = device
+                                            showCastDialog = false
+                                        } catch (error: Exception) {
+                                            castMessage = "Falha ao transmitir: \${error.message ?: "a TV recusou o vídeo ou o formato não é compatível."}"
+                                        } finally { castBusy = false }
+                                    }
+                                }
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(device.name, fontWeight = FontWeight.SemiBold)
+                                    Text(device.address, fontSize = 11.sp, color = Color.Gray)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !searchingDevices && !castBusy, onClick = {
+                        searchingDevices = true
+                        castMessage = "Procurando dispositivos..."
+                        scope.launch {
+                            try {
+                                castDevices = DLNACast.search(timeout = 6000L)
+                                castMessage = if (castDevices.isEmpty()) "Nenhum dispositivo compatível encontrado." else "Selecione sua TV."
+                            } catch (error: Exception) {
+                                castMessage = "Erro na busca: \${error.message}"
+                            } finally { searchingDevices = false }
+                        }
+                    }) { Text("Buscar novamente") }
+                },
+                dismissButton = { TextButton(enabled = !searchingDevices && !castBusy, onClick = { showCastDialog = false }) { Text("Fechar") } }
+            )
         }
     }
 
@@ -390,18 +508,21 @@ class VideosActivity : ComponentActivity() {
             MediaStore.Video.Media.DURATION
         )
         projection += if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA
+        if (Build.VERSION.SDK_INT >= 29) projection += MediaStore.Video.Media.DATA
         val result = mutableListOf<LocalVideo>()
         this@VideosActivity.contentResolver.query(collection, projection.toTypedArray(), null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
             val pathCol = cursor.getColumnIndexOrThrow(if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA)
+            val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 val name = cursor.getString(nameCol).orEmpty().substringBeforeLast('.').ifBlank { "Vídeo sem nome" }
                 val path = cursor.getString(pathCol).orEmpty().replace('\\', '/')
                 val uri = ContentUris.withAppendedId(collection, id)
-                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path))
+                val absolutePath = if (dataCol >= 0) cursor.getString(dataCol) else null
+                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path), filePath = absolutePath)
             }
         }
         return result
