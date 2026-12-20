@@ -101,13 +101,35 @@ class MainActivity : ComponentActivity() {
         MaterialTheme(colorScheme = darkColorScheme(primary=Color(0xFFB58CFF), secondary=Color(0xFF9D70F5), background=Color(0xFF08080D), surface=Color(0xFF15151E))) {
             Surface(Modifier.fillMaxSize(), color=Color(0xFF08080D)) {
                 Column(Modifier.fillMaxSize().padding(horizontal=18.dp)) {
-                    Spacer(Modifier.height(28.dp))
+                    Spacer(Modifier.height(22.dp))
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Your", color=Color.White, fontSize=29.sp, fontWeight=FontWeight.Light)
-                        Text("Flow", color=Color(0xFFB58CFF), fontSize=29.sp, fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.weight(1f)); Icon(Icons.Default.GraphicEq, null, tint=Color(0xFFB58CFF), modifier=Modifier.size(28.dp))
+                        Column {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text("Your", color=Color.White, fontSize=31.sp, fontWeight=FontWeight.Light, letterSpacing=(-1).sp)
+                                Text("Flow", color=Color(0xFFB58CFF), fontSize=31.sp, fontWeight=FontWeight.Bold, letterSpacing=(-1).sp)
+                            }
+                            Text("SUA MÚSICA. SEU RITMO.", color=Color(0xFF888394), fontSize=9.sp, fontWeight=FontWeight.SemiBold, letterSpacing=2.sp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.size(44.dp).background(Color(0xFF211A30), RoundedCornerShape(15.dp)), contentAlignment=Alignment.Center) {
+                            Icon(Icons.Default.GraphicEq, null, tint=Color(0xFFC6A7FF), modifier=Modifier.size(25.dp))
+                        }
                     }
-                    Text("Sua música. Seu ritmo.", color=Color.Gray, fontSize=13.sp); Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(20.dp))
+                    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF34234F),Color(0xFF17131F),Color(0xFF111017))), RoundedCornerShape(22.dp)).padding(horizontal=18.dp, vertical=17.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("SUA BIBLIOTECA", color=Color(0xFFC6A7FF), fontSize=9.sp, fontWeight=FontWeight.Bold, letterSpacing=1.8.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text("Tudo no seu ritmo.", color=Color.White, fontSize=20.sp, fontWeight=FontWeight.SemiBold)
+                                Text(if (songs.isEmpty()) "Sua coleção começa aqui" else "${songs.size} faixas prontas para tocar", color=Color(0xFFB5AFBF), fontSize=11.sp)
+                            }
+                            Box(Modifier.size(54.dp).background(Color(0xFF5A3A83).copy(alpha=0.45f), RoundedCornerShape(18.dp)), contentAlignment=Alignment.Center) {
+                                Icon(Icons.Default.Headphones, null, tint=Color(0xFFD9C4FF), modifier=Modifier.size(30.dp))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         listOf("Músicas","Pastas","Playlists").forEach { FilterChip(selected=tab==it, onClick={tab=it}, label={Text(it)}) }
                     }
@@ -126,8 +148,8 @@ class MainActivity : ComponentActivity() {
                                 Text("${songs.size} faixas encontradas",color=Color.Gray,fontSize=12.sp)
                                 LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(vertical=8.dp)) {
                                     items(songs) { song ->
-                                        Row(Modifier.fillMaxWidth().padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
-                                            Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Color(0xFF51357D),Color(0xFF191923))),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.MusicNote,null,tint=Color(0xFFD8C3FF)) }
+                                        Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF121119), RoundedCornerShape(16.dp)).padding(horizontal=9.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                                            Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Color(0xFF65459A),Color(0xFF292035))),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.MusicNote,null,tint=Color(0xFFD8C3FF)) }
                                             Column(Modifier.weight(1f).clickable { playSong(song); selected=song; playing=true }.padding(start=11.dp)) {
                                                 Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.Medium); Text(song.artist,color=Color.Gray,fontSize=12.sp,maxLines=1)
                                             }
@@ -163,7 +185,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     selected?.let { song ->
-                        Row(Modifier.fillMaxWidth().background(Color(0xFF1B1923),RoundedCornerShape(16.dp)).padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF292136),Color(0xFF191720))),RoundedCornerShape(18.dp)).padding(horizontal=11.dp, vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
                             Icon(Icons.Default.Album,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(32.dp))
                             Column(Modifier.weight(1f).padding(horizontal=8.dp)) { Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.SemiBold); Text(song.artist,color=Color.Gray,fontSize=11.sp) }
                             IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
@@ -171,8 +193,8 @@ class MainActivity : ComponentActivity() {
                             IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth().padding(bottom=10.dp),horizontalArrangement=Arrangement.SpaceAround) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth().background(Color(0xFF121119),RoundedCornerShape(18.dp)).padding(vertical=11.dp),horizontalArrangement=Arrangement.SpaceAround) {
                         NavIcon(Icons.Default.LibraryMusic,"Músicas"){tab="Músicas"}; NavIcon(Icons.Default.Folder,"Pastas"){tab="Pastas"}
                         NavIcon(Icons.Default.QueueMusic,"Playlists"){tab="Playlists"}; NavIcon(Icons.Default.Equalizer,"Equalizador"){showEq=true}
                     }
