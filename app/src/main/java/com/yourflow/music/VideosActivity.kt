@@ -164,7 +164,10 @@ class VideosActivity : ComponentActivity() {
                                 Text("O que vamos assistir?", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                                 Text("${videos.size} vídeos encontrados", color = Color(0xFFADB4C5), fontSize = 11.sp)
                                 Text(tmdbStatus, color = Color(0xFFB7C8F5), fontSize = 10.sp, maxLines = 2)
-                                if (tmdbApiKey.isNotBlank()) TextButton(onClick = { refreshVersion++ }, contentPadding = PaddingValues(0.dp)) { Text("Reidentificar biblioteca", fontSize = 11.sp) }
+                                if (tmdbApiKey.isNotBlank()) TextButton(onClick = {
+                                    context.getSharedPreferences("yourflow_tmdb_cache", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+                                    refreshVersion++
+                                }, contentPadding = PaddingValues(0.dp)) { Text("Reidentificar biblioteca", fontSize = 11.sp) }
                             }
                             Icon(Icons.Default.Movie, null, tint = Color(0xFFB7C8F5), modifier = Modifier.size(42.dp))
                         }
