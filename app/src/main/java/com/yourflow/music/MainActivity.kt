@@ -159,22 +159,29 @@ class MainActivity : ComponentActivity() {
             val c = controller
             val listener = object : androidx.media3.common.Player.Listener {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    val mediaId = mediaItem?.mediaId?.toLongOrNull()
                     val uri = mediaItem?.localConfiguration?.uri
                     val title = mediaItem?.mediaMetadata?.title?.toString()
                     val artist = mediaItem?.mediaMetadata?.artist?.toString()
-                    val current = songs.firstOrNull { it.uri == uri }
+                    val current = mediaId?.let { id -> songs.firstOrNull { it.id == id } }
+                        ?: songs.firstOrNull { it.uri == uri }
                         ?: songs.firstOrNull { it.title == title && it.artist == artist }
-                    if (current != null) { selected = current; miniPlayerDismissed = false }
+                    if (current != null) {
+                        selected = current
+                        miniPlayerDismissed = false
+                    }
                 }
                 override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
             }
             c?.addListener(listener)
             c?.currentMediaItem?.let { item ->
+                val mediaId = item.mediaId.toLongOrNull()
                 val uri = item.localConfiguration?.uri
                 val title = item.mediaMetadata.title?.toString()
                 val artist = item.mediaMetadata.artist?.toString()
-                songs.firstOrNull { it.uri == uri }?.let { selected = it }
-                    ?: songs.firstOrNull { it.title == title && it.artist == artist }?.let { selected = it }
+                (mediaId?.let { id -> songs.firstOrNull { it.id == id } }
+                    ?: songs.firstOrNull { it.uri == uri }
+                    ?: songs.firstOrNull { it.title == title && it.artist == artist })?.let { selected = it }
             }
             onDispose { c?.removeListener(listener) }
         }
@@ -527,7 +534,7 @@ class MainActivity : ComponentActivity() {
     }
     @Composable
     private fun Artwork(song: Song, modifier: Modifier = Modifier, radius: Int = 16) {
-        val bitmap by produceState<Bitmap?>(initialValue = artworkCache.get(song.albumId), song.albumId) {
+        val bitmap by produceState<Bitmap?>(initialValue = artworkCache.get(song.albumId), song.id, song.albumId) {
             if (value == null) {
                 value = withContext(Dispatchers.IO) {
                     runCatching {
@@ -619,7 +626,7 @@ class MainActivity : ComponentActivity() {
                 .setArtist(track.artist)
                 .setAlbumTitle(track.album)
                 .build()
-            MediaItem.Builder().setUri(track.uri).setMediaMetadata(metadata).build()
+            MediaItem.Builder().setMediaId(track.id.toString()).setUri(track.uri).setMediaMetadata(metadata).build()
         }
         val startIndex = librarySongs.indexOfFirst { it.id == song.id }
         if (queue.isEmpty() || startIndex < 0) return
@@ -631,7 +638,7 @@ class MainActivity : ComponentActivity() {
     private fun playPlaylist(name:String,ids:List<Long>,all:List<Song>) {
         val c=controller ?: return
         val queue=ids.mapNotNull { id -> all.find { it.id==id } }.map { song ->
-            MediaItem.Builder().setUri(song.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).build()).build()
+            MediaItem.Builder().setMediaId(song.id.toString()).setUri(song.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()).build()
         }
         if(queue.isNotEmpty()) {
             ids.firstOrNull()?.let { id -> all.firstOrNull { it.id == id } }?.let(::recordHistoryStart)
