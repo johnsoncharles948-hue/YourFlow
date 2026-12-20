@@ -559,12 +559,12 @@ class MainActivity : ComponentActivity() {
                                             verticalArrangement=Arrangement.spacedBy(5.dp)
                                         ) {
                                             items(visibleTracks,key={it.id}) { song ->
-                                                val currentIndex=ids.indexOf(song.id)
+                                                val latestIds by rememberUpdatedState(ids)
                                                 Row(
                                                     Modifier.fillMaxWidth().background(Color(0xFF15131C),RoundedCornerShape(15.dp)).padding(horizontal=7.dp,vertical=5.dp),
                                                     verticalAlignment=Alignment.CenterVertically
                                                 ) {
-                                                    Icon(Icons.Default.DragHandle,null,tint=if(playlistSort=="Personalizada") Color(0xFFBFA2EF) else Color(0xFF514B59),modifier=Modifier.pointerInput(song.id,playlistSort,ids) {
+                                                    Icon(Icons.Default.DragHandle,null,tint=if(playlistSort=="Personalizada") Color(0xFFBFA2EF) else Color(0xFF514B59),modifier=Modifier.pointerInput(song.id,playlistSort,openedName) {
                                                         if(playlistSort=="Personalizada") {
                                                             var accumulated=0f
                                                             detectDragGestures(onDrag={change,amount->
@@ -573,9 +573,9 @@ class MainActivity : ComponentActivity() {
                                                                 val step=140f
                                                                 if(kotlin.math.abs(accumulated)>=step) {
                                                                     val delta=if(accumulated>0) 1 else -1
-                                                                    val from=ids.indexOf(song.id); val to=(from+delta).coerceIn(0,ids.lastIndex)
+                                                                    val currentOrder=latestIds; val from=currentOrder.indexOf(song.id); val to=(from+delta).coerceIn(0,currentOrder.lastIndex)
                                                                     if(from>=0 && to!=from) {
-                                                                        val updated=ids.toMutableList()
+                                                                        val updated=currentOrder.toMutableList()
                                                                         val moved=updated.removeAt(from);updated.add(to,moved)
                                                                         playlists=playlists+(openedName to updated);savePlaylists(playlists)
                                                                     }
