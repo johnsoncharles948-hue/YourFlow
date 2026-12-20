@@ -156,6 +156,35 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    if (songs.isNotEmpty() && tab == "Músicas") {
+                        Spacer(Modifier.height(20.dp))
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("ESCOLHIDAS PARA VOCÊ", color=Color(0xFFBFA2EF), fontSize=9.sp, fontWeight=FontWeight.Bold, letterSpacing=1.6.sp)
+                                Text("Continue ouvindo", color=Color.White, fontSize=19.sp, fontWeight=FontWeight.SemiBold)
+                            }
+                            Text("${songs.size} faixas", color=Color(0xFF898394), fontSize=11.sp)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement=Arrangement.spacedBy(11.dp),
+                            contentPadding=PaddingValues(end=4.dp)
+                        ) {
+                            items(songs.take(8), key={ it.id }) { song ->
+                                Column(Modifier.width(116.dp).clickable { playSong(song); selected=song; playing=true }) {
+                                    Box {
+                                        Artwork(song, Modifier.fillMaxWidth().height(116.dp), 17)
+                                        Box(Modifier.align(Alignment.BottomEnd).padding(7.dp).size(32.dp).background(Color(0xFFB58CFF), RoundedCornerShape(50)), contentAlignment=Alignment.Center) {
+                                            Icon(Icons.Default.PlayArrow, "Tocar ${song.title}", tint=Color(0xFF171020))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(7.dp))
+                                    Text(song.title, color=Color.White, fontSize=12.sp, fontWeight=FontWeight.SemiBold, maxLines=1)
+                                    Text(song.artist, color=Color(0xFF96909F), fontSize=10.sp, maxLines=1)
+                                }
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         listOf("Músicas","Pastas","Playlists").forEach { FilterChip(selected=tab==it, onClick={tab=it}, label={Text(it)}) }
