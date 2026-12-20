@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -80,13 +81,27 @@ class MainActivity : ComponentActivity() {
         var playing by remember { mutableStateOf(false) }
         var showNowPlaying by remember { mutableStateOf(false) }
         var searchQuery by remember { mutableStateOf("") }
+        var selectedFolders by remember { mutableStateOf(readMusicFolders()) }
         var duration by remember { mutableLongStateOf(0L) }
         var shuffle by remember { mutableStateOf(false) }
         var repeatMode by remember { mutableIntStateOf(0) }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             hasPermission = granted
-            if (granted) songs = loadSongs()
+            if (granted) songs = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
+        }
+        val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                val documentId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+                if (documentId != null) {
+                    val relativePath = documentId.substringAfter(':', "").trim('/').let { if (it.isEmpty()) "" else "$it/" }
+                    val updated = selectedFolders + (relativePath to uri.toString())
+                    selectedFolders = updated
+                    saveMusicFolders(updated)
+                    if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs(updated.keys) }
+                }
+            }
         }
         val lrcLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) {
@@ -96,7 +111,10 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(Unit) {
             hasPermission = ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED
-            if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs() }
+            if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
+        }
+        LaunchedEffect(selectedFolders, hasPermission) {
+            if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
         }
         LaunchedEffect(selected, playing) {
             while (selected != null) {
@@ -174,10 +192,46 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             "Pastas" -> {
-                                val folders=songs.groupBy { it.uri.lastPathSegment?.substringBeforeLast('/') ?: "Armazenamento" }
-                                LazyColumn(Modifier.weight(1f)) {
-                                    items(folders.entries.toList()) { entry ->
-                                        ListItem(headlineContent={Text(entry.key,color=Color.White,maxLines=1)},supportingContent={Text("${entry.value.size} faixas",color=Color.Gray)},leadingContent={Icon(Icons.Default.Folder,null,tint=Color(0xFFB58CFF))},colors=ListItemDefaults.colors(containerColor=Color.Transparent))
+                                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Pastas da biblioteca", color=Color.White, fontSize=19.sp, fontWeight=FontWeight.SemiBold)
+                                        Text("Somente os locais escolhidos aparecem em Músicas.", color=Color.Gray, fontSize=11.sp)
+                                    }
+                                    FilledTonalIconButton(onClick = { folderLauncher.launch(null) }) { Icon(Icons.Default.CreateNewFolder, "Adicionar pasta") }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                if (selectedFolders.isEmpty()) {
+                                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.Center) {
+                                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                            Icon(Icons.Default.FolderOpen, null, tint=Color(0xFFB58CFF), modifier=Modifier.size(52.dp))
+                                            Spacer(Modifier.height(10.dp))
+                                            Text("Escolha suas pastas de música", color=Color.White, fontWeight=FontWeight.SemiBold)
+                                            Text("O YourFlow não vai importar todos os áudios do celular.", color=Color.Gray, fontSize=12.sp)
+                                            Spacer(Modifier.height(14.dp))
+                                            Button(onClick = { folderLauncher.launch(null) }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Selecionar pasta") }
+                                        }
+                                    }
+                                } else {
+                                    LazyColumn(Modifier.weight(1f)) {
+                                        items(selectedFolders.entries.toList(), key = { it.key }) { folder ->
+                                            Row(Modifier.fillMaxWidth().padding(vertical=5.dp).background(Color(0xFF121119), RoundedCornerShape(15.dp)).padding(horizontal=12.dp, vertical=12.dp), verticalAlignment=Alignment.CenterVertically) {
+                                                Icon(Icons.Default.Folder, null, tint=Color(0xFFB58CFF), modifier=Modifier.size(25.dp))
+                                                Column(Modifier.weight(1f).padding(start=11.dp)) {
+                                                    Text(folder.key.ifEmpty { "Armazenamento inteiro" }.trimEnd('/'), color=Color.White, maxLines=1)
+                                                    Text("${songs.size} músicas na biblioteca", color=Color.Gray, fontSize=11.sp)
+                                                }
+                                                IconButton(onClick={
+                                                    val updated = selectedFolders - folder.key
+                                                    selectedFolders = updated
+                                                    saveMusicFolders(updated)
+                                                }) { Icon(Icons.Default.DeleteOutline, "Remover pasta", tint=Color(0xFFE49A9A)) }
+                                            }
+                                        }
+                                        item {
+                                            OutlinedButton(onClick = { folderLauncher.launch(null) }, modifier=Modifier.fillMaxWidth()) {
+                                                Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Adicionar outra pasta")
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -341,15 +395,37 @@ class MainActivity : ComponentActivity() {
             Icon(icon,null,tint=Color(0xFFB58CFF)); Text(label,color=Color.Gray,fontSize=10.sp)
         }
     }
-    private fun loadSongs():List<Song> {
-        val list=mutableListOf<Song>(); val collection=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection=arrayOf(MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST,MediaStore.Audio.Media.ALBUM,MediaStore.Audio.Media.ALBUM_ID)
-        contentResolver.query(collection,projection,"${MediaStore.Audio.Media.IS_MUSIC} != 0",null,"${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
-            val idCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID); val titleCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artistCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST); val albumCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM); val albumIdCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-            while(cursor.moveToNext()) {
-                val id=cursor.getLong(idCol)
-                list+=Song(id,cursor.getString(titleCol)?: "Sem título",cursor.getString(artistCol)?: "Artista desconhecido",cursor.getString(albumCol)?: "Álbum desconhecido",ContentUris.withAppendedId(collection,id),cursor.getLong(albumIdCol))
+    private fun readMusicFolders(): Map<String, String> {
+        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getStringSet("music_folders", emptySet()).orEmpty()
+        return saved.mapNotNull { entry ->
+            val split = entry.indexOf('|')
+            if (split < 0) null else entry.substring(0, split) to entry.substring(split + 1)
+        }.toMap()
+    }
+    private fun saveMusicFolders(folders: Map<String, String>) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putStringSet("music_folders", folders.map { (folderPath, uri) -> "$folderPath|$uri" }.toSet()).apply()
+    }
+
+    private fun loadSongs(folderPaths: Set<String>): List<Song> {
+        if (folderPaths.isEmpty()) return emptyList()
+        val list = mutableListOf<Song>()
+        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection = mutableListOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID)
+        if (Build.VERSION.SDK_INT >= 29) projection += MediaStore.Audio.Media.RELATIVE_PATH else projection += MediaStore.Audio.Media.DATA
+        contentResolver.query(collection, projection.toTypedArray(), "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val pathCol = cursor.getColumnIndexOrThrow(if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA)
+            while (cursor.moveToNext()) {
+                val mediaPath = cursor.getString(pathCol).orEmpty().replace('\\', '/')
+                val relative = if (Build.VERSION.SDK_INT >= 29) mediaPath else mediaPath.substringAfter("/storage/emulated/0/", mediaPath)
+                if (folderPaths.none { selected -> if (selected.isEmpty()) true else relative.startsWith(selected, ignoreCase = true) }) continue
+                val id = cursor.getLong(idCol)
+                list += Song(id, cursor.getString(titleCol) ?: "Sem título", cursor.getString(artistCol) ?: "Artista desconhecido", cursor.getString(albumCol) ?: "Álbum desconhecido", ContentUris.withAppendedId(collection, id), cursor.getLong(albumIdCol))
             }
         }
         return list
