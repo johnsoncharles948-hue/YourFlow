@@ -71,7 +71,7 @@ import androidx.compose.runtime.produceState
 private const val PREFS = "yourflow_data"
 private val artworkCache = LruCache<Long, Bitmap>(48)
 data class PlaybackHistory(val songId: Long, val lastPlayed: Long, val positionMs: Long, val durationMs: Long)
-data class Song(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val albumId: Long)
+data class Song(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val albumId: Long, val albumArtist: String = "")
 data class LyricLine(val timeMs: Long, val text: String)
 
 private fun primaryArtistName(rawArtist: String): String {
@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         var songs by remember { mutableStateOf(emptyList<Song>()) }
         var history by remember { mutableStateOf(readHistory()) }
         val continueSongs = remember(songs, history) { buildContinueListening(songs, history) }
-        val artistGroups = remember(songs) { songs.groupBy { primaryArtistName(it.artist) }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
+        val artistGroups = remember(songs) { songs.groupBy { primaryArtistName(it.albumArtist.ifBlank { it.artist }) }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
         var selected by remember { mutableStateOf<Song?>(null) }
         var miniPlayerDismissed by remember { mutableStateOf(false) }
         var tab by remember { mutableStateOf("Músicas") }
@@ -1173,12 +1173,13 @@ class MainActivity : ComponentActivity() {
         if (folderPaths.isEmpty()) return emptyList()
         val list = mutableListOf<Song>()
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection = mutableListOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID)
+        val projection = mutableListOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM_ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID)
         if (Build.VERSION.SDK_INT >= 29) projection += MediaStore.Audio.Media.RELATIVE_PATH else projection += MediaStore.Audio.Media.DATA
         contentResolver.query(collection, projection.toTypedArray(), "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumArtistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ARTIST)
             val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             val pathCol = cursor.getColumnIndexOrThrow(if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA)
@@ -1187,7 +1188,7 @@ class MainActivity : ComponentActivity() {
                 val relative = if (Build.VERSION.SDK_INT >= 29) mediaPath else mediaPath.substringAfter("/storage/emulated/0/", mediaPath)
                 if (folderPaths.none { selected -> if (selected.isEmpty()) true else relative.startsWith(selected, ignoreCase = true) }) continue
                 val id = cursor.getLong(idCol)
-                list += Song(id, cursor.getString(titleCol) ?: "Sem título", cursor.getString(artistCol) ?: "Artista desconhecido", cursor.getString(albumCol) ?: "Álbum desconhecido", ContentUris.withAppendedId(collection, id), cursor.getLong(albumIdCol))
+                list += Song(id, cursor.getString(titleCol) ?: "Sem título", cursor.getString(artistCol) ?: "Artista desconhecido", cursor.getString(albumCol) ?: "Álbum desconhecido", ContentUris.withAppendedId(collection, id), cursor.getLong(albumIdCol), if (albumArtistCol >= 0) cursor.getString(albumArtistCol).orEmpty() else "")
             }
         }
         return list
