@@ -25,7 +25,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -105,8 +104,6 @@ class MainActivity : ComponentActivity() {
         var eqBands by remember { mutableStateOf(listOf(0,0,0,0,0)) }
         var playing by remember { mutableStateOf(false) }
         var showNowPlaying by remember { mutableStateOf(false) }
-        var showQueue by remember { mutableStateOf(false) }
-        var queueRevision by remember { mutableIntStateOf(0) }
         var searchQuery by remember { mutableStateOf("") }
         val filteredSongs = remember(songs, searchQuery) { songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) } }
         var selectedFolders by remember { mutableStateOf(readMusicFolders()) }
@@ -164,7 +161,6 @@ class MainActivity : ComponentActivity() {
             val c = controller
             val listener = object : androidx.media3.common.Player.Listener {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    queueRevision++
                     val mediaId = mediaItem?.mediaId?.toLongOrNull()
                     val uri = mediaItem?.localConfiguration?.uri
                     val title = mediaItem?.mediaMetadata?.title?.toString()
@@ -511,42 +507,10 @@ class MainActivity : ComponentActivity() {
         }
         if (showNowPlaying && selected != null) {
             key(selected!!.id) {
-                NowPlayingDialog(selected!!, position, duration, playing, shuffle, repeatMode, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onLyrics = { showLyrics = true }, onEqualizer = { showEq = true }, onQueue = { showQueue = true })
+                NowPlayingDialog(selected!!, position, duration, playing, shuffle, repeatMode, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onLyrics = { showLyrics = true }, onEqualizer = { showEq = true })
             }
         }
 
-        if (showQueue) {
-            val c = controller
-            val queueSongs = remember(queueRevision, songs, c) {
-                if (c == null) emptyList() else (0 until c.mediaItemCount).mapNotNull { index ->
-                    c.getMediaItemAt(index).mediaId.toLongOrNull()?.let { id -> songs.firstOrNull { it.id == id } }
-                }
-            }
-            QueueDialog(
-                queue = queueSongs,
-                currentIndex = c?.currentMediaItemIndex ?: -1,
-                librarySongs = songs,
-                onDismiss = { showQueue = false },
-                onMove = { from, to -> c?.moveMediaItem(from, to); queueRevision++ },
-                onRemove = { index -> c?.removeMediaItem(index); queueRevision++ },
-                onAdd = { song ->
-                    val item = MediaItem.Builder()
-                        .setMediaId(song.id.toString())
-                        .setUri(song.uri)
-                        .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build())
-                        .build()
-                    c?.addMediaItem(item)
-                    queueRevision++
-                },
-                onSave = { name ->
-                    val ids = queueSongs.map { it.id }.distinct()
-                    if (name.isNotBlank() && ids.isNotEmpty() && !playlists.containsKey(name)) {
-                        playlists = playlists + (name to ids)
-                        savePlaylists(playlists)
-                    }
-                }
-            )
-        }
         if(showCreate) AlertDialog(onDismissRequest={showCreate=false},title={Text("Nova playlist")},text={OutlinedTextField(value=playlistName,onValueChange={playlistName=it},label={Text("Nome da playlist")},singleLine=true)},confirmButton={TextButton(onClick={
             val n=playlistName.trim(); if(n.isNotEmpty() && !playlists.containsKey(n)) { playlists=playlists+(n to emptyList()); savePlaylists(playlists) }
             playlistName="";showCreate=false
@@ -577,129 +541,6 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun QueueDialog(
-        queue: List<Song>,
-        currentIndex: Int,
-        librarySongs: List<Song>,
-        onDismiss: () -> Unit,
-        onMove: (Int, Int) -> Unit,
-        onRemove: (Int) -> Unit,
-        onAdd: (Song) -> Unit,
-        onSave: (String) -> Unit
-    ) {
-        var showAdd by remember { mutableStateOf(false) }
-        var showSave by remember { mutableStateOf(false) }
-        var newPlaylistName by remember { mutableStateOf("") }
-
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = {
-                Column {
-                    Text("Fila inteligente", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("${queue.size} músicas na sequência", color = Color.Gray, fontSize = 12.sp)
-                }
-            },
-            text = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-                    if (queue.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                            Text("Sua fila está vazia.", color = Color.Gray)
-                        }
-                    } else {
-                        androidx.compose.foundation.lazy.LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            itemsIndexed(queue, key = { index, song -> "${song.id}_$index" }) { index, song ->
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .background(if (index == currentIndex) Color(0xFF302342) else Color(0xFF17151E), RoundedCornerShape(13.dp))
-                                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Artwork(song, Modifier.size(42.dp), 10)
-                                    Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                        Text(song.title, color = if (index == currentIndex) Color(0xFFD7BEFF) else Color.White, maxLines = 1, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                        Text(if (index == currentIndex) "TOCANDO AGORA" else song.artist, color = Color.Gray, maxLines = 1, fontSize = 10.sp)
-                                    }
-                                    IconButton(onClick = { if (index > 0) onMove(index, index - 1) }, enabled = index > 0) {
-                                        Icon(Icons.Default.KeyboardArrowUp, "Mover para cima", tint = if (index > 0) Color.White else Color.DarkGray)
-                                    }
-                                    IconButton(onClick = { if (index < queue.lastIndex) onMove(index, index + 1) }, enabled = index < queue.lastIndex) {
-                                        Icon(Icons.Default.KeyboardArrowDown, "Mover para baixo", tint = if (index < queue.lastIndex) Color.White else Color.DarkGray)
-                                    }
-                                    IconButton(onClick = { onRemove(index) }) {
-                                        Icon(Icons.Default.Close, "Remover da fila", tint = Color(0xFFE49A9A))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Adicionar")
-                        }
-                        OutlinedButton(onClick = { showSave = true }, modifier = Modifier.weight(1f), enabled = queue.isNotEmpty()) {
-                            Icon(Icons.Default.Save, null); Spacer(Modifier.width(4.dp)); Text("Salvar")
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = onDismiss) { Text("Concluir") } },
-            containerColor = Color(0xFF17151F),
-            titleContentColor = Color.White,
-            textContentColor = Color.White
-        )
-
-        if (showAdd) {
-            AlertDialog(
-                onDismissRequest = { showAdd = false },
-                title = { Text("Adicionar à fila", color = Color.White) },
-                text = {
-                    if (librarySongs.isEmpty()) Text("Nenhuma música disponível.", color = Color.Gray)
-                    else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                        items(librarySongs, key = { it.id }) { song ->
-                            Row(Modifier.fillMaxWidth().clickable { onAdd(song); showAdd = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Artwork(song, Modifier.size(38.dp), 9)
-                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                    Text(song.title, color = Color.White, maxLines = 1, fontSize = 13.sp)
-                                    Text(song.artist, color = Color.Gray, maxLines = 1, fontSize = 11.sp)
-                                }
-                                Icon(Icons.Default.Add, null, tint = Color(0xFFB58CFF))
-                            }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { showAdd = false }) { Text("Fechar") } },
-                containerColor = Color(0xFF17151F)
-            )
-        }
-
-        if (showSave) {
-            AlertDialog(
-                onDismissRequest = { showSave = false },
-                title = { Text("Salvar fila como playlist", color = Color.White) },
-                text = {
-                    OutlinedTextField(value = newPlaylistName, onValueChange = { newPlaylistName = it }, singleLine = true, label = { Text("Nome da playlist") })
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val name = newPlaylistName.trim()
-                        if (name.isNotEmpty()) {
-                            onSave(name)
-                            newPlaylistName = ""
-                            showSave = false
-                        }
-                    }) { Text("Salvar") }
-                },
-                dismissButton = { TextButton(onClick = { showSave = false }) { Text("Cancelar") } },
-                containerColor = Color(0xFF17151F)
-            )
-        }
-    }
-
-    @Composable
     private fun Artwork(song: Song, modifier: Modifier = Modifier, radius: Int = 16) {
         val bitmap by produceState<Bitmap?>(initialValue = artworkCache.get(song.albumId), song.id, song.albumId) {
             if (value == null) {
@@ -721,7 +562,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NowPlayingDialog(song: Song, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onSkipPrevious: () -> Unit, onSkipNext: () -> Unit, onClose: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit, onQueue: () -> Unit) {
+    private fun NowPlayingDialog(song: Song, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onSkipPrevious: () -> Unit, onSkipNext: () -> Unit, onClose: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit) {
         val ambientColor by produceState(initialValue = Color(0xFF34234F), song.id, song.albumId) {
             value = withContext(Dispatchers.IO) {
                 runCatching {
@@ -754,7 +595,7 @@ class MainActivity : ComponentActivity() {
                         Text("TOCANDO AGORA", color = Color(0xFFBFA2EF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                         Text("Da sua biblioteca", color = Color.Gray, fontSize = 11.sp)
                     }
-                    Row { IconButton(onClick = onQueue) { Icon(Icons.Default.QueueMusic, "Fila de reprodução", tint = Color.White) }; IconButton(onClick = onEqualizer) { Icon(Icons.Default.Equalizer, "Equalizador", tint = Color.White) } }
+                    Row { IconButton(onClick = onEqualizer) { Icon(Icons.Default.Equalizer, "Equalizador", tint = Color.White) } }
                 }
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 4.dp)
