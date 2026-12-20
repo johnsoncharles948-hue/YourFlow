@@ -433,6 +433,7 @@ class MainActivity : ComponentActivity() {
                                             Column(Modifier.weight(1f).clickable { startSong(song) }.padding(start=11.dp)) {
                                                 Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.Medium); Text(song.artist,color=Color.Gray,fontSize=12.sp,maxLines=1)
                                             }
+                                            IconButton(onClick={if(song.id in favorites){favorites=favorites-song.id}else{favorites=favorites+song.id};saveFavorites(favorites)}) { Icon(if(song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Favoritar",tint=Color(0xFFE58AA7)) }
                                             IconButton(onClick={addSongTarget=song}) { Icon(Icons.Default.PlaylistAdd,"Adicionar à playlist",tint=Color(0xFFB58CFF)) }
                                             IconButton(onClick={startSong(song)}) { Icon(Icons.Default.PlayArrow,"Tocar",tint=Color.White) }
                                         }
