@@ -13,6 +13,10 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.DocumentsContract
 import android.util.LruCache
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -102,7 +106,10 @@ class MainActivity : ComponentActivity() {
         var pendingPlaylistSongs by remember { mutableStateOf(setOf<Long>()) }
         var playCounts by remember { mutableStateOf(readPlayCounts()) }
         var showLyrics by remember { mutableStateOf(false) }
-        var lyricText by remember { mutableStateOf("Importe um arquivo .LRC para exibir as letras sincronizadas.") }
+        var lyricText by remember { mutableStateOf("Buscando letra automaticamente...") }
+        var lyricsLoading by remember { mutableStateOf(false) }
+        var lyricsTab by remember { mutableStateOf(false) }
+        var showFullLyrics by remember { mutableStateOf(false) }
         var lyricLines by remember { mutableStateOf(emptyList<LyricLine>()) }
         var currentLyric by remember { mutableStateOf(0) }
         var position by remember { mutableLongStateOf(0L) }
