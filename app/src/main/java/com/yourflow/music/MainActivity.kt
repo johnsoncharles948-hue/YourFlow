@@ -212,6 +212,42 @@ class MainActivity : ComponentActivity() {
                 duration = 0L
             }
         }
+        LaunchedEffect(selected?.id) {
+            val track = selected
+            if (track != null) {
+                lyricsLoading = true
+                lyricText = "Buscando letra automaticamente..."
+                lyricLines = emptyList()
+                currentLyric = 0
+                val cacheKey = "lyrics_cache_" + track.id
+                val cached = getSharedPreferences(PREFS, MODE_PRIVATE).getString(cacheKey, null)
+                val result = if (cached != null) {
+                    withContext(Dispatchers.IO) { runCatching { JSONObject(cached) }.getOrNull() }
+                } else {
+                    delay(250)
+                    fetchLyrics(track, controller?.duration?.coerceAtLeast(0L) ?: 0L)
+                }
+                if (selected?.id == track.id) {
+                    val synced = result?.optString("syncedLyrics").orEmpty()
+                    val plain = result?.optString("plainLyrics").orEmpty()
+                    lyricLines = parseLrc(synced)
+                    lyricText = when {
+                        lyricLines.isNotEmpty() -> ""
+                        plain.isNotBlank() -> plain
+                        result?.optBoolean("instrumental", false) == true -> "Esta faixa é instrumental."
+                        else -> "Letra não encontrada. Verifique sua conexão e tente novamente."
+                    }
+                    if (cached == null && result != null) {
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(cacheKey, result.toString()).apply()
+                    }
+                }
+                lyricsLoading = false
+            } else {
+                lyricLines = emptyList()
+                lyricText = "Nenhuma música selecionada."
+                lyricsLoading = false
+            }
+        }
         LaunchedEffect(selected, playing) {
             var lastHistorySave = 0L
             while (selected != null) {
