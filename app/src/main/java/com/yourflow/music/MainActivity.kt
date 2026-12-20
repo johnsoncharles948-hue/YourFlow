@@ -10,6 +10,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.provider.MediaStore
 import android.provider.DocumentsContract
 import android.util.LruCache
@@ -73,6 +76,7 @@ private val artworkCache = LruCache<Long, Bitmap>(48)
 data class PlaybackHistory(val songId: Long, val lastPlayed: Long, val positionMs: Long, val durationMs: Long)
 data class Song(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val albumId: Long, val albumArtist: String = "")
 data class LyricLine(val timeMs: Long, val text: String)
+data class ListeningEvent(val songId: Long, val timestamp: Long)
 
 private fun primaryArtistName(rawArtist: String): String {
     val cleaned = rawArtist.trim()
@@ -205,6 +209,8 @@ class MainActivity : ComponentActivity() {
                         selected = current
                         recordHistoryStart(current)
                         incrementPlayCount(current)
+                        recordListeningEvent(current)
+                        listeningEvents = readListeningEvents()
                         history = readHistory()
                         playCounts = readPlayCounts()
                         miniPlayerDismissed = false
@@ -281,6 +287,7 @@ class MainActivity : ComponentActivity() {
                     val now = System.currentTimeMillis()
                     if (now - lastHistorySave >= 15000L) {
                         updateHistoryProgress(selected!!, position, duration)
+                        if (c.isPlaying) addListeningTime(15000L)
                         lastHistorySave = now
                     }
                 }
@@ -1138,6 +1145,23 @@ class MainActivity : ComponentActivity() {
         }
         editor.apply()
     }
+    private fun readFavorites():Set<Long> = getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("favorite_song_ids",emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+    private fun saveFavorites(ids:Set<Long>) { getSharedPreferences(PREFS,MODE_PRIVATE).edit().putStringSet("favorite_song_ids",ids.map { it.toString() }.toSet()).apply() }
+    private fun readListeningEvents():List<ListeningEvent> = getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("listening_events",emptySet()).orEmpty().mapNotNull {
+        val p=it.split('|'); if(p.size!=2) null else runCatching { ListeningEvent(p[0].toLong(),p[1].toLong()) }.getOrNull()
+    }.sortedByDescending { it.timestamp }
+    private fun recordListeningEvent(song:Song) {
+        val prefs=getSharedPreferences(PREFS,MODE_PRIVATE)
+        val set=prefs.getStringSet("listening_events",emptySet()).orEmpty().toMutableSet()
+        set.add("${song.id}|${System.currentTimeMillis()}")
+        prefs.edit().putStringSet("listening_events",set.sortedByDescending { it.substringAfter('|').toLongOrNull() ?: 0L }.take(10000).toSet()).apply()
+    }
+    private fun isSameMonth(a:Long,b:Long)=SimpleDateFormat("yyyy-MM",Locale.US).format(Date(a))==SimpleDateFormat("yyyy-MM",Locale.US).format(Date(b))
+    private fun isSameYear(a:Long,b:Long)=SimpleDateFormat("yyyy",Locale.US).format(Date(a))==SimpleDateFormat("yyyy",Locale.US).format(Date(b))
+    private fun readTotalListeningMs()=getSharedPreferences(PREFS,MODE_PRIVATE).getLong("total_listening_ms",0L)
+    private fun addListeningTime(ms:Long) { val p=getSharedPreferences(PREFS,MODE_PRIVATE);p.edit().putLong("total_listening_ms",p.getLong("total_listening_ms",0L)+ms).apply() }
+    private fun formatLongDuration(ms:Long):String { val mins=ms/60000L;return "${mins/60}h ${mins%60}min" }
+    private fun normalizeDuplicateKey(t:String,a:String,b:String)=listOf(t,a,b).joinToString("|") { it.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ") }
     private fun readPlayCounts():Map<Long,Int> {
         return getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("song_play_counts",emptySet()).orEmpty().mapNotNull { entry ->
             val parts=entry.split('|')
