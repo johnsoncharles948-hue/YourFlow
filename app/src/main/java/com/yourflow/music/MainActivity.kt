@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.DocumentsContract
+import android.util.LruCache
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +21,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -46,9 +48,12 @@ import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 import androidx.compose.runtime.produceState
 
 private const val PREFS = "yourflow_data"
+private val artworkCache = LruCache<Long, Bitmap>(48)
+data class PlaybackHistory(val songId: Long, val lastPlayed: Long, val positionMs: Long, val durationMs: Long)
 data class Song(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val albumId: Long)
 data class LyricLine(val timeMs: Long, val text: String)
 
@@ -66,6 +71,10 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun YourFlowApp() {
         var songs by remember { mutableStateOf(emptyList<Song>()) }
+        var history by remember { mutableStateOf(readHistory()) }
+        val continueSongs = remember(songs, history) { buildContinueListening(songs, history) }
+        val filteredSongs = remember(songs, searchQuery) { songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) } }
+        val artistGroups = remember(songs) { songs.groupBy { it.artist.trim().ifBlank { "Artista desconhecido" } }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
         var selected by remember { mutableStateOf<Song?>(null) }
         var tab by remember { mutableStateOf("Músicas") }
         var selectedArtist by remember { mutableStateOf<String?>(null) }
@@ -118,13 +127,23 @@ class MainActivity : ComponentActivity() {
             if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
         }
         LaunchedEffect(selected, playing) {
+            var lastHistorySave = 0L
             while (selected != null) {
                 val c = controller
                 if (c != null) {
-                    position = c.currentPosition.coerceAtLeast(0L); duration = c.duration.coerceAtLeast(0L); playing = c.isPlaying
-                    val index = lyricLines.indexOfLast { it.timeMs <= position }; if (index >= 0) currentLyric = index
+                    position = c.currentPosition.coerceAtLeast(0L)
+                    duration = c.duration.coerceAtLeast(0L)
+                    playing = c.isPlaying
+                    val index = lyricLines.indexOfLast { it.timeMs <= position }
+                    if (index >= 0) currentLyric = index
+                    val now = System.currentTimeMillis()
+                    if (now - lastHistorySave >= 5000L) {
+                        updateHistoryProgress(selected!!, position, duration)
+                        history = readHistory()
+                        lastHistorySave = now
+                    }
                 }
-                delay(400)
+                delay(800)
             }
         }
         MaterialTheme(colorScheme = darkColorScheme(primary=Color(0xFFB58CFF), secondary=Color(0xFF9D70F5), background=Color(0xFF08080D), surface=Color(0xFF15151E))) {
@@ -173,7 +192,7 @@ class MainActivity : ComponentActivity() {
                             horizontalArrangement=Arrangement.spacedBy(11.dp),
                             contentPadding=PaddingValues(end=4.dp)
                         ) {
-                            items(songs.take(8), key={ it.id }) { song ->
+                            items(continueSongs, key={ it.id }) { song ->
                                 Column(Modifier.width(116.dp).clickable { playSong(song); selected=song; playing=true }) {
                                     Box {
                                         Artwork(song, Modifier.fillMaxWidth().height(116.dp), 17)
@@ -189,8 +208,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("Músicas","Artistas","Pastas","Playlists").forEach { label -> FilterChip(selected=tab==label, onClick={tab=label; if(label != "Artistas") selectedArtist=null}, label={Text(label)}) }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        listOf("Músicas","Artistas","Pastas","Playlists").forEach { label ->
+                            FilterChip(selected=tab==label, onClick={tab=label; if(label != "Artistas") selectedArtist=null}, label={Text(label, maxLines=1, softWrap=false)})
+                        }
                     }
                     if (hasPermission && tab == "Músicas") {
                         OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Buscar música, artista ou álbum")},leadingIcon={Icon(Icons.Default.Search,null)},shape=RoundedCornerShape(16.dp),colors=OutlinedTextFieldDefaults.colors(focusedTextColor=Color.White,unfocusedTextColor=Color.White,focusedBorderColor=Color(0xFFB58CFF),unfocusedBorderColor=Color(0xFF393342)))
@@ -210,7 +231,7 @@ class MainActivity : ComponentActivity() {
                             "Músicas" -> {
                                 Text("${songs.size} faixas encontradas",color=Color.Gray,fontSize=12.sp)
                                 Column(Modifier.fillMaxWidth().padding(vertical=8.dp)) {
-                                    songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) }.forEach { song ->
+                                    filteredSongs.forEach { song ->
                                         Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF121119), RoundedCornerShape(16.dp)).padding(horizontal=9.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                                             Artwork(song, Modifier.size(50.dp), 13)
                                             Column(Modifier.weight(1f).clickable { playSong(song); selected=song; playing=true }.padding(start=11.dp)) {
@@ -223,8 +244,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             "Artistas" -> {
-                                val artistGroups = songs.groupBy { it.artist.trim().ifBlank { "Artista desconhecido" } }
-                                    .toSortedMap(String.CASE_INSENSITIVE_ORDER)
                                 val artist = selectedArtist
                                 if (artist == null) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
@@ -414,12 +433,14 @@ class MainActivity : ComponentActivity() {
     }
     @Composable
     private fun Artwork(song: Song, modifier: Modifier = Modifier, radius: Int = 16) {
-        val bitmap by produceState<Bitmap?>(initialValue = null, song.albumId) {
-            value = withContext(Dispatchers.IO) {
-                runCatching {
-                    val artUri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), song.albumId)
-                    contentResolver.openInputStream(artUri)?.use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
+        val bitmap by produceState<Bitmap?>(initialValue = artworkCache.get(song.albumId), song.albumId) {
+            if (value == null) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val artUri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), song.albumId)
+                        contentResolver.openInputStream(artUri)?.use { BitmapFactory.decodeStream(it) }?.also { artworkCache.put(song.albumId, it) }
+                    }.getOrNull()
+                }
             }
         }
         if (bitmap != null) {
@@ -475,6 +496,7 @@ class MainActivity : ComponentActivity() {
     private fun formatTime(ms:Long):String { val total=(ms/1000).coerceAtLeast(0); return "%d:%02d".format(total/60,total%60) }
     private fun playSong(song:Song) {
         val c=controller ?: return
+        recordHistoryStart(song)
         val metadata=MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()
         c.setMediaItem(MediaItem.Builder().setUri(song.uri).setMediaMetadata(metadata).build()); c.prepare(); c.play()
     }
@@ -483,8 +505,67 @@ class MainActivity : ComponentActivity() {
         val queue=ids.mapNotNull { id -> all.find { it.id==id } }.map { song ->
             MediaItem.Builder().setUri(song.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).build()).build()
         }
-        if(queue.isNotEmpty()) { c.setMediaItems(queue);c.prepare();c.play() }
+        if(queue.isNotEmpty()) {
+            ids.firstOrNull()?.let { id -> all.firstOrNull { it.id == id } }?.let(::recordHistoryStart)
+            c.setMediaItems(queue);c.prepare();c.play()
+        }
     }
+    private fun readHistory(): List<PlaybackHistory> {
+        val raw = getSharedPreferences(PREFS, MODE_PRIVATE).getStringSet("play_history", emptySet()).orEmpty()
+        return raw.mapNotNull { entry ->
+            val parts = entry.split('|')
+            if (parts.size != 4) null else runCatching {
+                PlaybackHistory(parts[0].toLong(), parts[1].toLong(), parts[2].toLong(), parts[3].toLong())
+            }.getOrNull()
+        }
+    }
+
+    private fun saveHistory(entries: List<PlaybackHistory>) {
+        val stored = entries.sortedByDescending { it.lastPlayed }.take(250)
+            .map { "${it.songId}|${it.lastPlayed}|${it.positionMs}|${it.durationMs}" }.toSet()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putStringSet("play_history", stored).apply()
+    }
+
+    private fun recordHistoryStart(song: Song) {
+        val now = System.currentTimeMillis()
+        val updated = readHistory().filterNot { it.songId == song.id } +
+            PlaybackHistory(song.id, now, 0L, 0L)
+        saveHistory(updated)
+    }
+
+    private fun updateHistoryProgress(song: Song, positionMs: Long, durationMs: Long) {
+        if (durationMs <= 0L) return
+        val current = readHistory()
+        val existing = current.firstOrNull { it.songId == song.id }
+        val updatedEntry = PlaybackHistory(
+            song.id,
+            existing?.lastPlayed ?: System.currentTimeMillis(),
+            if (positionMs >= durationMs - 12000L) 0L else positionMs.coerceAtLeast(0L),
+            durationMs
+        )
+        saveHistory(current.filterNot { it.songId == song.id } + updatedEntry)
+    }
+
+    private fun buildContinueListening(songs: List<Song>, history: List<PlaybackHistory>): List<Song> {
+        if (songs.isEmpty()) return emptyList()
+        val byId = songs.associateBy { it.id }
+        val selected = mutableListOf<Song>()
+        val unfinished = history.filter { it.positionMs > 0L && it.durationMs > it.positionMs + 12000L }
+            .sortedByDescending { it.lastPlayed }.mapNotNull { byId[it.songId] }
+        val recent = history.sortedByDescending { it.lastPlayed }.mapNotNull { byId[it.songId] }
+        (unfinished + recent).distinctBy { it.id }.forEach { if (selected.size < 4) selected.add(it) }
+        val remaining = songs.filterNot { song -> selected.any { it.id == song.id } }
+            .shuffled(Random((System.currentTimeMillis() / 21600000L).toInt()))
+        val pool = remaining.toMutableList()
+        while (selected.size < 8 && pool.isNotEmpty()) {
+            val recentArtists = selected.takeLast(2).map { it.artist.trim().lowercase() }.toSet()
+            val nextIndex = pool.indexOfFirst { it.artist.trim().lowercase() !in recentArtists }
+                .let { if (it < 0) 0 else it }
+            selected.add(pool.removeAt(nextIndex))
+        }
+        return selected.take(8)
+    }
+
     private fun sendEq(band:Int,level:Int) { sendBroadcast(Intent("com.yourflow.music.SET_EQ").setPackage(packageName).putExtra("band",band).putExtra("level",level)) }
     private fun readPlaylists():Map<String,List<Long>> {
         val raw=getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("playlist_names",emptySet()).orEmpty()
