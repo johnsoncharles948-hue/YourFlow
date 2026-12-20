@@ -2,7 +2,6 @@ package com.yourflow.music
 
 import android.Manifest
 import android.content.ContentUris
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
@@ -25,9 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -48,16 +44,6 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import com.yinnho.upnpcast.DLNACast
-import com.google.android.gms.cast.MediaInfo
-import com.google.android.gms.cast.MediaMetadata
-import com.google.android.gms.cast.framework.CastButtonFactory
-import com.google.android.gms.cast.framework.CastContext
-import com.google.android.gms.cast.framework.CastSession
-import com.google.android.gms.cast.framework.SessionManagerListener
-import androidx.mediarouter.app.MediaRouteButton
-import kotlinx.coroutines.launch
-import java.io.File
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
@@ -73,8 +59,7 @@ private data class LocalVideo(
     val path: String,
     val category: String,
     val displayTitle: String = title,
-    val posterUrl: String? = null,
-    val filePath: String? = null
+    val posterUrl: String? = null
 )
 
 class VideosActivity : ComponentActivity() {
@@ -82,14 +67,7 @@ class VideosActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(10, 11, 15)
         window.navigationBarColor = android.graphics.Color.rgb(10, 11, 15)
-        // A falha ao inicializar o DLNA não pode impedir a abertura da seção Vídeo.
-        runCatching { DLNACast.init(applicationContext) }
         setContent { VideosHome(onBack = { finish() }) }
-    }
-
-    override fun onDestroy() {
-        runCatching { DLNACast.cleanup() }
-        super.onDestroy()
     }
 
     @Composable
@@ -342,17 +320,6 @@ class VideosActivity : ComponentActivity() {
     @Composable
     private fun VideoPlayback(video: LocalVideo, onBack: () -> Unit) {
         val context = LocalContext.current
-        val scope = rememberCoroutineScope()
-        var showCastDialog by remember { mutableStateOf(false) }
-        var searchingDevices by remember { mutableStateOf(false) }
-        var castDevices by remember { mutableStateOf(emptyList<DLNACast.Device>()) }
-        var castMessage by remember { mutableStateOf("") }
-        var castingDevice by remember { mutableStateOf<DLNACast.Device?>(null) }
-        var castBusy by remember { mutableStateOf(false) }
-        var googleCastDevice by remember { mutableStateOf<String?>(null) }
-        var googleCastMessage by remember { mutableStateOf("") }
-        var castServer by remember { mutableStateOf<LocalVideoHttpServer?>(null) }
-        val castContext = remember(context) { runCatching { CastContext.getSharedInstance(context) }.getOrNull() }
         var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
         val player = remember(video.id) {
             runCatching {
@@ -370,75 +337,16 @@ class VideosActivity : ComponentActivity() {
                 playbackError = error.message ?: error.javaClass.simpleName
             }.getOrNull()
         }
-        DisposableEffect(player, castContext) {
-            val listener = object : SessionManagerListener<CastSession> {
-                override fun onSessionStarting(session: CastSession) {}
-                override fun onSessionStarted(session: CastSession, sessionId: String) {
-                    scope.launch {
-                        try {
-                            googleCastMessage = "Preparando vídeo para o Google Cast..."
-                            val (server, url) = withContext(Dispatchers.IO) {
-                                val created = LocalVideoHttpServer(
-                                    context.contentResolver,
-                                    video.uri,
-                                    context.contentResolver.getType(video.uri) ?: "video/mp4"
-                                )
-                                val address = created.startStreaming()
-                                created to address
-                            }
-                            castServer?.stop()
-                            castServer = server
-                            val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-                                putString(MediaMetadata.KEY_TITLE, video.displayTitle)
-                            }
-                            val mediaInfo = MediaInfo.Builder(url)
-                                .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-                                .setContentType(context.contentResolver.getType(video.uri) ?: "video/mp4")
-                                .setMetadata(metadata)
-                                .build()
-                            val remoteClient = session.remoteMediaClient
-                                ?: throw IllegalStateException("O dispositivo conectou, mas não disponibilizou um player de mídia.")
-                            remoteClient.load(mediaInfo, true)
-                            player?.pause()
-                            googleCastDevice = session.castDevice?.friendlyName ?: "Google Cast"
-                            googleCastMessage = "Transmitindo para ${googleCastDevice}."
-                        } catch (error: Exception) {
-                            googleCastMessage = "Falha no Google Cast: ${error.message ?: "erro desconhecido"}"
-                            castServer?.stop()
-                            castServer = null
-                        }
-                    }
-                }
-                override fun onSessionStartFailed(session: CastSession, error: Int) {
-                    googleCastMessage = "Não foi possível iniciar o Google Cast (código $error)."
-                }
-                override fun onSessionEnding(session: CastSession) {}
-                override fun onSessionEnded(session: CastSession, error: Int) {
-                    castServer?.stop()
-                    castServer = null
-                    googleCastDevice = null
-                    player?.play()
-                    googleCastMessage = "Transmissão Google Cast encerrada."
-                }
-                override fun onSessionResuming(session: CastSession, sessionId: String) {}
-                override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {}
-                override fun onSessionResumeFailed(session: CastSession, error: Int) {
-                    googleCastMessage = "Não foi possível retomar o Google Cast (código $error)."
-                }
-                override fun onSessionSuspended(session: CastSession, reason: Int) {}
-            }
-            castContext?.sessionManager?.addSessionManagerListener(listener, CastSession::class.java)
-            onDispose {
-                castContext?.sessionManager?.removeSessionManagerListener(listener, CastSession::class.java)
-                castServer?.stop()
-                castServer = null
-                runCatching { player?.release() }
-            }
+
+        DisposableEffect(player) {
+            onDispose { runCatching { player?.release() } }
         }
+
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (player != null) {
                 AndroidView(
                     factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
+                    update = { view -> view.player = player },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -451,6 +359,7 @@ class VideosActivity : ComponentActivity() {
                     TextButton(onClick = onBack) { Text("Voltar à biblioteca") }
                 }
             }
+
             if (playbackError != null && player != null) {
                 Text(
                     "Erro ao reproduzir: $playbackError",
@@ -460,150 +369,23 @@ class VideosActivity : ComponentActivity() {
                     fontSize = 12.sp
                 )
             }
+
             Row(
                 Modifier.align(Alignment.TopStart).fillMaxWidth()
                     .background(Color(0x66000000)).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Voltar", tint = Color.White) }
-                Text(video.displayTitle, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
-                AndroidView(
-                    factory = { ctx ->
-                        MediaRouteButton(ctx).apply {
-                            contentDescription = "Google Cast"
-                            runCatching { CastButtonFactory.setUpMediaRouteButton(ctx, ContextCompat.getMainExecutor(ctx), this) }
-                        }
-                    },
-                    modifier = Modifier.size(48.dp)
-                )
-                IconButton(onClick = {
-                    showCastDialog = true
-                    searchingDevices = true
-                    castMessage = "Procurando TVs e dispositivos compatíveis na mesma rede Wi-Fi..."
-                    scope.launch {
-                        try {
-                            castDevices = DLNACast.search(timeout = 6000L)
-                            castMessage = if (castDevices.isEmpty()) "Nenhuma TV compatível encontrada. Confira se o celular e a TV estão no mesmo Wi-Fi e se o recurso DLNA/Media Renderer está ativado na televisão." else "Selecione onde deseja reproduzir."
-                        } catch (error: Exception) {
-                            castMessage = "Não foi possível procurar dispositivos: ${error.message ?: "erro de rede"}"
-                        } finally { searchingDevices = false }
-                    }
-                }) { Icon(Icons.Default.Cast, "Transmitir para TV", tint = Color.White) }
-            }
-            if (googleCastDevice != null) {
-                Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(Color(0xDD171922)).padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Transmitindo via Google Cast", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        Text(googleCastDevice ?: "TV", color = Color(0xFFB7C8F5), fontSize = 10.sp)
-                    }
-                    TextButton(onClick = { castContext?.sessionManager?.endCurrentSession(true) }) { Text("Desconectar") }
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, "Voltar", tint = Color.White)
                 }
-            } else if (googleCastMessage.isNotBlank()) {
                 Text(
-                    googleCastMessage,
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(Color(0xDD171922)).padding(10.dp),
+                    video.displayTitle,
                     color = Color.White,
-                    fontSize = 11.sp
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            if (castingDevice != null) {
-                Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(Color(0xDD171922)).padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Transmitindo para ${castingDevice!!.name}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        Text("O celular está funcionando como controle.", color = Color(0xFFB7C8F5), fontSize = 10.sp)
-                    }
-                    IconButton(enabled = !castBusy, onClick = {
-                        castBusy = true
-                        scope.launch { runCatching { DLNACast.pause() }; castBusy = false }
-                    }) { Icon(Icons.Default.Pause, "Pausar na TV", tint = Color.White) }
-                    IconButton(enabled = !castBusy, onClick = {
-                        castBusy = true
-                        scope.launch { runCatching { DLNACast.play() }; castBusy = false }
-                    }) { Icon(Icons.Default.PlayArrow, "Continuar na TV", tint = Color.White) }
-                    IconButton(enabled = !castBusy, onClick = {
-                        castBusy = true
-                        scope.launch {
-                            runCatching { DLNACast.stop() }
-                            castingDevice = null
-                            castBusy = false
-                        }
-                    }) { Icon(Icons.Default.Stop, "Parar na TV", tint = Color.White) }
-                }
-            }
-        }
-        if (showCastDialog) {
-            AlertDialog(
-                onDismissRequest = { if (!searchingDevices && !castBusy) showCastDialog = false },
-                title = { Text("Transmitir para TV") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(castMessage, fontSize = 13.sp)
-                        if (searchingDevices) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                                Text("Buscando dispositivos...")
-                            }
-                        }
-                        castDevices.forEach { device ->
-                            OutlinedButton(
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !castBusy,
-                                onClick = {
-                                    castBusy = true
-                                    castMessage = "Conectando a ${device.name}..."
-                                    scope.launch {
-                                        try {
-                                            val scannedPath = if (video.filePath.isNullOrBlank()) {
-                                                DLNACast.scanLocalVideos(context).firstOrNull { it.id == video.id.toString() }?.path
-                                            } else null
-                                            val path = video.filePath ?: scannedPath
-                                            if (path.isNullOrBlank() || !File(path).isFile || !File(path).canRead()) {
-                                                throw IllegalStateException("O Android não forneceu um caminho de arquivo acessível para este vídeo.")
-                                            }
-                                            DLNACast.castLocalFile(path, device, video.displayTitle)
-                                            player?.pause()
-                                            castingDevice = device
-                                            showCastDialog = false
-                                        } catch (error: Exception) {
-                                            castMessage = "Falha ao transmitir: ${error.message ?: "a TV recusou o vídeo ou o formato não é compatível."}"
-                                        } finally { castBusy = false }
-                                    }
-                                }
-                            ) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text(device.name, fontWeight = FontWeight.SemiBold)
-                                    Text(device.address, fontSize = 11.sp, color = Color.Gray)
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(enabled = !searchingDevices && !castBusy, onClick = {
-                        searchingDevices = true
-                        castMessage = "Procurando dispositivos..."
-                        scope.launch {
-                            try {
-                                castDevices = DLNACast.search(timeout = 6000L)
-                                castMessage = if (castDevices.isEmpty()) "Nenhum dispositivo compatível encontrado." else "Selecione sua TV."
-                            } catch (error: Exception) {
-                                castMessage = "Erro na busca: ${error.message}"
-                            } finally { searchingDevices = false }
-                        }
-                    }) { Text("Buscar novamente") }
-                },
-                dismissButton = { TextButton(enabled = !searchingDevices && !castBusy, onClick = { showCastDialog = false }) { Text("Fechar") } }
-            )
         }
     }
 
@@ -673,21 +455,18 @@ class VideosActivity : ComponentActivity() {
             MediaStore.Video.Media.DURATION
         )
         projection += if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA
-        if (Build.VERSION.SDK_INT >= 29) projection += MediaStore.Video.Media.DATA
         val result = mutableListOf<LocalVideo>()
         this@VideosActivity.contentResolver.query(collection, projection.toTypedArray(), null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
             val pathCol = cursor.getColumnIndexOrThrow(if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA)
-            val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 val name = cursor.getString(nameCol).orEmpty().substringBeforeLast('.').ifBlank { "Vídeo sem nome" }
                 val path = cursor.getString(pathCol).orEmpty().replace('\\', '/')
                 val uri = ContentUris.withAppendedId(collection, id)
-                val absolutePath = if (dataCol >= 0) cursor.getString(dataCol) else null
-                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path), filePath = absolutePath)
+                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path)
             }
         }
         return result
