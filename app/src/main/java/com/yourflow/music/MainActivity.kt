@@ -95,6 +95,12 @@ class MainActivity : ComponentActivity() {
         var showCreate by remember { mutableStateOf(false) }
         var playlistName by remember { mutableStateOf("") }
         var addSongTarget by remember { mutableStateOf<Song?>(null) }
+        var selectedPlaylist by remember { mutableStateOf<String?>(null) }
+        var playlistSearch by remember { mutableStateOf("") }
+        var playlistSort by remember { mutableStateOf("Personalizada") }
+        var showAddSongs by remember { mutableStateOf(false) }
+        var pendingPlaylistSongs by remember { mutableStateOf(setOf<Long>()) }
+        var playCounts by remember { mutableStateOf(readPlayCounts()) }
         var showLyrics by remember { mutableStateOf(false) }
         var lyricText by remember { mutableStateOf("Importe um arquivo .LRC para exibir as letras sincronizadas.") }
         var lyricLines by remember { mutableStateOf(emptyList<LyricLine>()) }
@@ -120,11 +126,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         val startSong: (Song) -> Unit = { song ->
-            playSong(song, songs); selected = song; history = readHistory(); playing = true; miniPlayerDismissed = false; showNowPlaying = true
+            playSong(song, songs); selected = song; history = readHistory(); playCounts = readPlayCounts(); playing = true; miniPlayerDismissed = false; showNowPlaying = true
         }
         val startPlaylist: (String, List<Long>) -> Unit = { name, ids ->
             val first = ids.firstNotNullOfOrNull { id -> songs.firstOrNull { it.id == id } }
-            if (first != null) { playPlaylist(name, ids, songs); selected = first; history = readHistory(); playing = true; miniPlayerDismissed = false; showNowPlaying = true }
+            if (first != null) { playPlaylist(name, ids, songs); selected = first; history = readHistory(); playCounts = readPlayCounts(); playing = true; miniPlayerDismissed = false; showNowPlaying = true }
         }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -430,18 +436,164 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             else -> {
-                                Row(verticalAlignment=Alignment.CenterVertically) {
-                                    Text("Suas playlists",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.SemiBold); Spacer(Modifier.weight(1f))
-                                    FilledTonalIconButton(onClick={showCreate=true}) { Icon(Icons.Default.Add,"Criar playlist") }
-                                }
-                                if (playlists.isEmpty()) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) { Text("Crie uma playlist e adicione suas faixas.",color=Color.Gray) }
-                                else Column(Modifier.fillMaxWidth()) {
-                                    playlists.keys.toList().forEach { name ->
-                                        val ids=playlists[name].orEmpty()
-                                        ListItem(headlineContent={Text(name,color=Color.White)},supportingContent={Text("${ids.size} músicas",color=Color.Gray)},leadingContent={Icon(Icons.Default.QueueMusic,null,tint=Color(0xFFB58CFF))},
-                                            trailingContent={IconButton(onClick={startPlaylist(name, ids)}){Icon(Icons.Default.PlayArrow,"Tocar playlist",tint=Color.White)}},
-                                            colors=ListItemDefaults.colors(containerColor=Color.Transparent))
+                                val openedName = selectedPlaylist
+                                if (openedName == null) {
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Suas playlists",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
+                                            Text("${playlists.size} coleções para o seu momento",color=Color.Gray,fontSize=11.sp)
+                                        }
+                                        FilledTonalIconButton(onClick={showCreate=true}) { Icon(Icons.Default.Add,"Criar playlist") }
                                     }
+                                    Spacer(Modifier.height(12.dp))
+                                    if (playlists.isEmpty()) {
+                                        Box(Modifier.fillMaxWidth().padding(vertical=42.dp),contentAlignment=Alignment.Center) {
+                                            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                                Icon(Icons.Default.QueueMusic,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(58.dp))
+                                                Spacer(Modifier.height(10.dp))
+                                                Text("Sua próxima trilha começa aqui",color=Color.White,fontWeight=FontWeight.SemiBold)
+                                                Text("Crie uma playlist e organize suas músicas.",color=Color.Gray,fontSize=12.sp)
+                                                Spacer(Modifier.height(12.dp))
+                                                Button(onClick={showCreate=true}) { Icon(Icons.Default.Add,null); Spacer(Modifier.width(6.dp)); Text("Nova playlist") }
+                                            }
+                                        }
+                                    } else {
+                                        playlists.keys.sortedBy { it.lowercase() }.forEach { name ->
+                                            val ids=playlists[name].orEmpty()
+                                            val tracks=ids.mapNotNull { id -> songs.firstOrNull { it.id==id } }
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(vertical=5.dp)
+                                                    .background(Brush.linearGradient(listOf(Color(0xFF282033),Color(0xFF15131C))),RoundedCornerShape(19.dp))
+                                                    .clickable { selectedPlaylist=name; playlistSearch=""; playlistSort="Personalizada" }
+                                                    .padding(11.dp),
+                                                verticalAlignment=Alignment.CenterVertically
+                                            ) {
+                                                Box(Modifier.size(76.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF34234F))) {
+                                                    when {
+                                                        tracks.isEmpty() -> Icon(Icons.Default.MusicNote,null,tint=Color(0xFFC6A7FF),modifier=Modifier.align(Alignment.Center).size(30.dp))
+                                                        tracks.size==1 -> Artwork(tracks[0],Modifier.fillMaxSize(),12)
+                                                        else -> Column(Modifier.fillMaxSize()) {
+                                                            Row(Modifier.weight(1f)) { Artwork(tracks[0],Modifier.weight(1f).fillMaxHeight(),0); Artwork(tracks.getOrNull(1) ?: tracks[0],Modifier.weight(1f).fillMaxHeight(),0) }
+                                                            Row(Modifier.weight(1f)) { Artwork(tracks.getOrNull(2) ?: tracks[0],Modifier.weight(1f).fillMaxHeight(),0); Artwork(tracks.getOrNull(3) ?: tracks[0],Modifier.weight(1f).fillMaxHeight(),0) }
+                                                        }
+                                                    }
+                                                }
+                                                Column(Modifier.weight(1f).padding(start=12.dp)) {
+                                                    Text(name,color=Color.White,fontWeight=FontWeight.SemiBold,maxLines=1)
+                                                    Text("${ids.size} ${if(ids.size==1) "música" else "músicas"}",color=Color.Gray,fontSize=11.sp)
+                                                    Text(if(ids.isEmpty()) "Adicione suas primeiras faixas" else tracks.take(2).joinToString(" • "){it.artist},color=Color(0xFFBFA2EF),fontSize=10.sp,maxLines=1)
+                                                }
+                                                IconButton(onClick={startPlaylist(name,ids)}) { Icon(Icons.Default.PlayArrow,"Tocar playlist",tint=Color(0xFFC6A7FF)) }
+                                                Icon(Icons.Default.ChevronRight,null,tint=Color.Gray)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    val ids=playlists[openedName].orEmpty()
+                                    val tracks=ids.mapNotNull { id -> songs.firstOrNull { it.id==id } }
+                                    val visibleTracks=remember(openedName,ids,songs,playlistSearch,playlistSort,playCounts) {
+                                        val base=tracks.filter { it.title.contains(playlistSearch,true) || it.artist.contains(playlistSearch,true) || it.album.contains(playlistSearch,true) }
+                                        when(playlistSort) {
+                                            "Artista A–Z" -> base.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER){it.artist}.thenBy(String.CASE_INSENSITIVE_ORDER){it.title})
+                                            "Mais ouvidas" -> base.sortedByDescending { playCounts[it.id] ?: 0 }
+                                            "Título A–Z" -> base.sortedBy { it.title.lowercase() }
+                                            "Título Z–A" -> base.sortedByDescending { it.title.lowercase() }
+                                            "Adicionadas recentemente" -> base.reversed()
+                                            else -> base
+                                        }
+                                    }
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        IconButton(onClick={selectedPlaylist=null}) { Icon(Icons.Default.ArrowBack,"Voltar às playlists",tint=Color.White) }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(openedName,color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                                            Text("${ids.size} faixas • Sua coleção",color=Color.Gray,fontSize=11.sp)
+                                        }
+                                        IconButton(onClick={startPlaylist(openedName,ids)}) { Icon(Icons.Default.PlayArrow,"Tocar playlist",tint=Color(0xFFC6A7FF)) }
+                                        IconButton(onClick={showAddSongs=true;pendingPlaylistSongs=emptySet()}) { Icon(Icons.Default.PlaylistAdd,"Adicionar músicas",tint=Color(0xFFC6A7FF)) }
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    if(tracks.isNotEmpty()) {
+                                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Color(0xFF493363),Color(0xFF1A1722)))).padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+                                            Box(Modifier.size(88.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF34234F))) {
+                                                if(tracks.size==1) Artwork(tracks[0],Modifier.fillMaxSize(),14) else Column(Modifier.fillMaxSize()) {
+                                                    Row(Modifier.weight(1f)) { Artwork(tracks[0],Modifier.weight(1f).fillMaxHeight(),0); Artwork(tracks.getOrNull(1) ?: tracks[0],Modifier.weight(1f).fillMaxHeight(),0) }
+                                                    Row(Modifier.weight(1f)) { Artwork(tracks.getOrNull(2) ?: tracks[0],Modifier.weight(1f).fillMaxHeight(),0); Artwork(tracks.getOrNull(3) ?: tracks[0],Modifier.weight(1f).fillMaxHeight(),0) }
+                                                }
+                                            }
+                                            Column(Modifier.weight(1f).padding(start=13.dp)) {
+                                                Text("PLAYLIST",color=Color(0xFFC6A7FF),fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+                                                Text(openedName,color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=2)
+                                                Text("${tracks.size} músicas disponíveis",color=Color(0xFFB8B0C3),fontSize=11.sp)
+                                                Spacer(Modifier.height(7.dp))
+                                                Button(onClick={startPlaylist(openedName,ids)},contentPadding=PaddingValues(horizontal=16.dp,vertical=5.dp)) { Icon(Icons.Default.PlayArrow,null); Spacer(Modifier.width(5.dp)); Text("Reproduzir") }
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(12.dp))
+                                    OutlinedTextField(value=playlistSearch,onValueChange={playlistSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Buscar nesta playlist")},leadingIcon={Icon(Icons.Default.Search,null)},shape=RoundedCornerShape(15.dp),colors=OutlinedTextFieldDefaults.colors(focusedTextColor=Color.White,unfocusedTextColor=Color.White,focusedBorderColor=Color(0xFFB58CFF),unfocusedBorderColor=Color(0xFF393342)))
+                                    Spacer(Modifier.height(7.dp))
+                                    var sortMenu by remember { mutableStateOf(false) }
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Text("${visibleTracks.size} faixas",color=Color.Gray,fontSize=11.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        Box {
+                                            TextButton(onClick={sortMenu=true}) { Icon(Icons.Default.Sort,null); Spacer(Modifier.width(5.dp)); Text(playlistSort) }
+                                            DropdownMenu(expanded=sortMenu,onDismissRequest={sortMenu=false}) {
+                                                listOf("Personalizada","Artista A–Z","Mais ouvidas","Título A–Z","Título Z–A","Adicionadas recentemente").forEach { option ->
+                                                    DropdownMenuItem(text={Text(option)},onClick={playlistSort=option;sortMenu=false})
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if(visibleTracks.isEmpty()) {
+                                        Box(Modifier.fillMaxWidth().padding(vertical=28.dp),contentAlignment=Alignment.Center) {
+                                            Text(if(ids.isEmpty()) "Esta playlist ainda está vazia." else "Nenhuma faixa encontrada.",color=Color.Gray)
+                                        }
+                                    } else {
+                                        androidx.compose.foundation.lazy.LazyColumn(
+                                            modifier=Modifier.fillMaxWidth().heightIn(max=470.dp),
+                                            verticalArrangement=Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            items(visibleTracks,key={it.id}) { song ->
+                                                val currentIndex=ids.indexOf(song.id)
+                                                Row(
+                                                    Modifier.fillMaxWidth().background(Color(0xFF15131C),RoundedCornerShape(15.dp)).padding(horizontal=7.dp,vertical=5.dp),
+                                                    verticalAlignment=Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.DragHandle,null,tint=if(playlistSort=="Personalizada") Color(0xFFBFA2EF) else Color(0xFF514B59),modifier=Modifier.pointerInput(song.id,playlistSort,ids) {
+                                                        if(playlistSort=="Personalizada") {
+                                                            var accumulated=0f
+                                                            detectDragGestures(onDrag={change,amount->
+                                                                change.consume()
+                                                                accumulated+=amount.y
+                                                                val step=with(androidx.compose.ui.platform.LocalDensity.current){54.dp.toPx()}
+                                                                if(kotlin.math.abs(accumulated)>=step) {
+                                                                    val delta=if(accumulated>0) 1 else -1
+                                                                    val from=ids.indexOf(song.id); val to=(from+delta).coerceIn(0,ids.lastIndex)
+                                                                    if(from>=0 && to!=from) {
+                                                                        val updated=ids.toMutableList()
+                                                                        val moved=updated.removeAt(from);updated.add(to,moved)
+                                                                        playlists=playlists+(openedName to updated);savePlaylists(playlists)
+                                                                    }
+                                                                    accumulated=0f
+                                                                }
+                                                            })
+                                                        }
+                                                    }.size(30.dp))
+                                                    Artwork(song,Modifier.size(46.dp),11)
+                                                    Column(Modifier.weight(1f).clickable { startSong(song) }.padding(start=9.dp)) {
+                                                        Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.Medium,fontSize=13.sp)
+                                                        Text(song.artist,color=Color.Gray,maxLines=1,fontSize=11.sp)
+                                                    }
+                                                    if(playlistSort=="Mais ouvidas") Text("${playCounts[song.id] ?: 0}×",color=Color(0xFFBFA2EF),fontSize=10.sp)
+                                                    IconButton(onClick={val updated=ids.filterNot{it==song.id};playlists=playlists+(openedName to updated);savePlaylists(playlists)}) { Icon(Icons.Default.RemoveCircleOutline,"Remover da playlist",tint=Color(0xFFD99B9B)) }
+                                                    IconButton(onClick={startSong(song)}) { Icon(Icons.Default.PlayArrow,"Tocar",tint=Color.White) }
+                                                }
+                                            }
+                                        }
+                                        if(playlistSort=="Personalizada") Text("Segure e arraste pelo ícone para mudar a ordem.",color=Color.Gray,fontSize=10.sp)
+                                    }
+                                    OutlinedButton(onClick={showAddSongs=true;pendingPlaylistSongs=emptySet()},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null); Spacer(Modifier.width(7.dp)); Text("Adicionar músicas") }
                                 }
                             }
                         }
@@ -521,6 +673,38 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick={val updated=playlists.toMutableMap();updated[name]=(updated[name].orEmpty()+song.id).distinct();playlists=updated;savePlaylists(playlists);addSongTarget=null}) { Text(name) }
                 } }
             },confirmButton={TextButton(onClick={addSongTarget=null}){Text("Fechar")}})
+        }
+        if(showAddSongs && selectedPlaylist != null) {
+            val existing=playlists[selectedPlaylist].orEmpty().toSet()
+            var addSearch by remember(selectedPlaylist) { mutableStateOf("") }
+            val candidates=songs.filter { it.id !in existing && (it.title.contains(addSearch,true) || it.artist.contains(addSearch,true) || it.album.contains(addSearch,true)) }
+            AlertDialog(
+                onDismissRequest={showAddSongs=false},
+                title={Text("Adicionar músicas")},
+                text={
+                    Column(Modifier.fillMaxWidth()) {
+                        Text("${pendingPlaylistSongs.size} selecionadas",color=Color(0xFFBFA2EF),fontSize=12.sp)
+                        OutlinedTextField(value=addSearch,onValueChange={addSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Buscar na biblioteca")},leadingIcon={Icon(Icons.Default.Search,null)})
+                        Spacer(Modifier.height(6.dp))
+                        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max=340.dp)) {
+                            items(candidates,key={it.id}) { song ->
+                                Row(Modifier.fillMaxWidth().clickable { pendingPlaylistSongs=if(song.id in pendingPlaylistSongs) pendingPlaylistSongs-song.id else pendingPlaylistSongs+song.id }.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    Artwork(song,Modifier.size(40.dp),9)
+                                    Column(Modifier.weight(1f).padding(start=9.dp)) { Text(song.title,color=Color.White,maxLines=1,fontSize=13.sp); Text(song.artist,color=Color.Gray,fontSize=10.sp,maxLines=1) }
+                                    Checkbox(checked=song.id in pendingPlaylistSongs,onCheckedChange={checked->pendingPlaylistSongs=if(checked) pendingPlaylistSongs+song.id else pendingPlaylistSongs-song.id})
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton={TextButton(onClick={
+                    val name=selectedPlaylist!!
+                    val updated=playlists.toMutableMap()
+                    updated[name]=(updated[name].orEmpty()+pendingPlaylistSongs).distinct()
+                    playlists=updated;savePlaylists(playlists);pendingPlaylistSongs=emptySet();showAddSongs=false
+                }){Text("Adicionar")}},
+                dismissButton={TextButton(onClick={showAddSongs=false;pendingPlaylistSongs=emptySet()}){Text("Cancelar")}}
+            )
         }
         if(showEq) AlertDialog(onDismissRequest={showEq=false},title={Text("Equalizador")},text={
             Column {
@@ -664,6 +848,7 @@ class MainActivity : ComponentActivity() {
         val startIndex = librarySongs.indexOfFirst { it.id == song.id }
         if (queue.isEmpty() || startIndex < 0) return
         recordHistoryStart(song)
+        incrementPlayCount(song)
         c.setMediaItems(queue, startIndex, 0L)
         c.prepare()
         c.play()
@@ -674,7 +859,7 @@ class MainActivity : ComponentActivity() {
             MediaItem.Builder().setMediaId(song.id.toString()).setUri(song.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()).build()
         }
         if(queue.isNotEmpty()) {
-            ids.firstOrNull()?.let { id -> all.firstOrNull { it.id == id } }?.let(::recordHistoryStart)
+            ids.firstOrNull()?.let { id -> all.firstOrNull { it.id == id } }?.let { song -> recordHistoryStart(song); incrementPlayCount(song) }
             c.setMediaItems(queue);c.prepare();c.play()
         }
     }
@@ -736,12 +921,32 @@ class MainActivity : ComponentActivity() {
 
     private fun sendEq(band:Int,level:Int) { sendBroadcast(Intent("com.yourflow.music.SET_EQ").setPackage(packageName).putExtra("band",band).putExtra("level",level)) }
     private fun readPlaylists():Map<String,List<Long>> {
-        val raw=getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("playlist_names",emptySet()).orEmpty()
-        return raw.associateWith { name -> getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("playlist_$name",emptySet()).orEmpty().mapNotNull { it.toLongOrNull() } }
+        val prefs=getSharedPreferences(PREFS,MODE_PRIVATE)
+        val names=prefs.getStringSet("playlist_names",emptySet()).orEmpty()
+        return names.associateWith { name ->
+            val ordered=prefs.getString("playlist_order_$name",null)
+            if(ordered!=null) ordered.split(',').mapNotNull { it.toLongOrNull() }
+            else prefs.getStringSet("playlist_$name",emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }
+        }
     }
     private fun savePlaylists(data:Map<String,List<Long>>) {
         val prefs=getSharedPreferences(PREFS,MODE_PRIVATE); val editor=prefs.edit().putStringSet("playlist_names",data.keys)
-        data.forEach { (name,ids) -> editor.putStringSet("playlist_$name",ids.map { it.toString() }.toSet()) }; editor.apply()
+        data.forEach { (name,ids) ->
+            editor.putString("playlist_order_$name",ids.distinct().joinToString(","))
+            editor.putStringSet("playlist_$name",ids.map { it.toString() }.toSet())
+        }
+        editor.apply()
+    }
+    private fun readPlayCounts():Map<Long,Int> {
+        return getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("song_play_counts",emptySet()).orEmpty().mapNotNull { entry ->
+            val parts=entry.split('|')
+            if(parts.size!=2) null else runCatching { parts[0].toLong() to parts[1].toInt() }.getOrNull()
+        }.toMap()
+    }
+    private fun incrementPlayCount(song:Song) {
+        val updated=readPlayCounts().toMutableMap()
+        updated[song.id]=(updated[song.id] ?: 0)+1
+        getSharedPreferences(PREFS,MODE_PRIVATE).edit().putStringSet("song_play_counts",updated.map { "${it.key}|${it.value}" }.toSet()).apply()
     }
     private fun parseLrc(raw:String):List<LyricLine> {
         val regex=Regex("""\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?](.*)""")
