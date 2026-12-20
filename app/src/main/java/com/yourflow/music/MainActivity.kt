@@ -18,6 +18,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -128,7 +130,7 @@ class MainActivity : ComponentActivity() {
         }
         MaterialTheme(colorScheme = darkColorScheme(primary=Color(0xFFB58CFF), secondary=Color(0xFF9D70F5), background=Color(0xFF08080D), surface=Color(0xFF15151E))) {
             Surface(Modifier.fillMaxSize(), color=Color(0xFF08080D)) {
-                Column(Modifier.fillMaxSize().padding(horizontal=18.dp)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp)) {
                     Spacer(Modifier.height(22.dp))
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Column {
@@ -195,7 +197,7 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(8.dp))
                     }
                     if (!hasPermission) {
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.Center) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment=Alignment.Center) {
                             Column(horizontalAlignment=Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.LibraryMusic,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(54.dp))
                                 Text("Sua biblioteca musical",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.SemiBold)
@@ -207,8 +209,8 @@ class MainActivity : ComponentActivity() {
                         when(tab) {
                             "Músicas" -> {
                                 Text("${songs.size} faixas encontradas",color=Color.Gray,fontSize=12.sp)
-                                LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(vertical=8.dp)) {
-                                    items(songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) }) { song ->
+                                Column(Modifier.fillMaxWidth().padding(vertical=8.dp)) {
+                                    songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) }.forEach { song ->
                                         Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF121119), RoundedCornerShape(16.dp)).padding(horizontal=9.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                                             Artwork(song, Modifier.size(50.dp), 13)
                                             Column(Modifier.weight(1f).clickable { playSong(song); selected=song; playing=true }.padding(start=11.dp)) {
@@ -242,8 +244,8 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     } else {
-                                        LazyColumn(Modifier.weight(1f), contentPadding=PaddingValues(bottom=8.dp)) {
-                                            items(artistGroups.keys.toList(), key={ it }) { name ->
+                                        Column(Modifier.fillMaxWidth().padding(bottom=8.dp)) {
+                                            artistGroups.keys.toList().forEach { name ->
                                                 val tracks = artistGroups[name].orEmpty()
                                                 val representative = tracks.first()
                                                 Row(Modifier.fillMaxWidth().padding(vertical=4.dp)
@@ -278,7 +280,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     LazyColumn(Modifier.weight(1f), contentPadding=PaddingValues(bottom=8.dp)) {
-                                        items(tracks, key={ it.id }) { song ->
+                                        tracks.forEach { song ->
                                             Row(Modifier.fillMaxWidth().padding(vertical=4.dp)
                                                 .background(Color(0xFF121119), RoundedCornerShape(15.dp))
                                                 .padding(horizontal=9.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
@@ -316,8 +318,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 } else {
-                                    LazyColumn(Modifier.weight(1f)) {
-                                        items(selectedFolders.entries.toList(), key = { it.key }) { folder ->
+                                    Column(Modifier.fillMaxWidth()) {
+                                        selectedFolders.entries.toList().forEach { folder ->
                                             Row(Modifier.fillMaxWidth().padding(vertical=5.dp).background(Color(0xFF121119), RoundedCornerShape(15.dp)).padding(horizontal=12.dp, vertical=12.dp), verticalAlignment=Alignment.CenterVertically) {
                                                 Icon(Icons.Default.Folder, null, tint=Color(0xFFB58CFF), modifier=Modifier.size(25.dp))
                                                 Column(Modifier.weight(1f).padding(start=11.dp)) {
@@ -331,10 +333,8 @@ class MainActivity : ComponentActivity() {
                                                 }) { Icon(Icons.Default.DeleteOutline, "Remover pasta", tint=Color(0xFFE49A9A)) }
                                             }
                                         }
-                                        item {
-                                            OutlinedButton(onClick = { folderLauncher.launch(null) }, modifier=Modifier.fillMaxWidth()) {
-                                                Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Adicionar outra pasta")
-                                            }
+                                        OutlinedButton(onClick = { folderLauncher.launch(null) }, modifier=Modifier.fillMaxWidth()) {
+                                            Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Adicionar outra pasta")
                                         }
                                     }
                                 }
@@ -344,9 +344,9 @@ class MainActivity : ComponentActivity() {
                                     Text("Suas playlists",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.SemiBold); Spacer(Modifier.weight(1f))
                                     FilledTonalIconButton(onClick={showCreate=true}) { Icon(Icons.Default.Add,"Criar playlist") }
                                 }
-                                if (playlists.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) { Text("Crie uma playlist e adicione suas faixas.",color=Color.Gray) }
+                                if (playlists.isEmpty()) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) { Text("Crie uma playlist e adicione suas faixas.",color=Color.Gray) }
                                 else LazyColumn(Modifier.weight(1f)) {
-                                    items(playlists.keys.toList()) { name ->
+                                    playlists.keys.toList().forEach { name ->
                                         val ids=playlists[name].orEmpty()
                                         ListItem(headlineContent={Text(name,color=Color.White)},supportingContent={Text("${ids.size} músicas",color=Color.Gray)},leadingContent={Icon(Icons.Default.QueueMusic,null,tint=Color(0xFFB58CFF))},
                                             trailingContent={IconButton(onClick={playPlaylist(name,ids,songs); selected=songs.firstOrNull{it.id==ids.firstOrNull()};playing=true}){Icon(Icons.Default.PlayArrow,"Tocar playlist",tint=Color.White)}},
