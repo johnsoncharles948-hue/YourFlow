@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
         val lrcLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) {
                 val raw = runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: "" }.getOrDefault("")
-                lyricLines = parseLrc(raw); lyricText = if (lyricLines.isEmpty()) raw else ""; showLyrics = true
+                lyricLines = parseLrc(raw); lyricText = if (lyricLines.isEmpty()) raw else ""; showFullLyrics = true
             }
         }
         LaunchedEffect(Unit) {
@@ -706,7 +706,7 @@ class MainActivity : ComponentActivity() {
         }
         if (showNowPlaying && selected != null) {
             key(selected!!.id) {
-                NowPlayingDialog(selected!!, position, duration, playing, shuffle, repeatMode, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onLyrics = { showLyrics = true }, onEqualizer = { showEq = true })
+                NowPlayingDialog(selected!!, position, duration, playing, shuffle, repeatMode, lyricLines, lyricText, currentLyric, lyricsLoading, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onLyrics = { lyricsTab = true }, onOpenFullLyrics = { showFullLyrics = true }, onEqualizer = { showEq = true })
             }
         }
 
@@ -762,13 +762,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         },confirmButton={TextButton(onClick={showEq=false}){Text("Concluir")}})
-        if(showLyrics) AlertDialog(onDismissRequest={showLyrics=false},title={Text("Letra")},text={
-            if(lyricLines.isNotEmpty()) Column {
-                Text("Linha ${currentLyric+1} de ${lyricLines.size}",color=Color.Gray,fontSize=11.sp)
-                Text(lyricLines.getOrNull(currentLyric)?.text ?: lyricLines.first().text,color=Color(0xFFB58CFF),fontWeight=FontWeight.Bold)
-                Spacer(Modifier.height(8.dp)); Text(lyricLines.drop(currentLyric+1).take(4).joinToString("\n") { it.text },color=Color.White)
-            } else Text(lyricText,color=Color.White)
-        },confirmButton={TextButton(onClick={showLyrics=false}){Text("Fechar")}})
+        if (showFullLyrics && selected != null) {
+            FullLyricsDialog(selected!!, lyricLines, lyricText, currentLyric, lyricsLoading, position, duration, playing,
+                onClose = { showFullLyrics = false },
+                onSeek = { controller?.seekTo(it); position = it },
+                onTogglePlayback = { if (controller?.isPlaying == true) controller?.pause() else controller?.play() },
+                onPrevious = { skipPreviousTrack() }, onNext = { skipNextTrack() })
+        }
     }
 
     @Composable
@@ -793,7 +793,8 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NowPlayingDialog(song: Song, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onSkipPrevious: () -> Unit, onSkipNext: () -> Unit, onClose: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit) {
+    private fun NowPlayingDialog(song: Song, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, lyrics: List<LyricLine>, plainLyrics: String, currentLine: Int, lyricsLoading: Boolean, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onSkipPrevious: () -> Unit, onSkipNext: () -> Unit, onClose: () -> Unit, onLyrics: () -> Unit, onOpenFullLyrics: () -> Unit, onEqualizer: () -> Unit) {
+        var lyricsTab by remember(song.id) { mutableStateOf(false) }
         val ambientColor by produceState(initialValue = Color(0xFF34234F), song.id, song.albumId) {
             value = withContext(Dispatchers.IO) {
                 runCatching {
