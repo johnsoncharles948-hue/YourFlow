@@ -129,7 +129,8 @@ class MainActivity : ComponentActivity() {
         }
         MaterialTheme(colorScheme = darkColorScheme(primary=Color(0xFFB58CFF), secondary=Color(0xFF9D70F5), background=Color(0xFF08080D), surface=Color(0xFF15151E))) {
             Surface(Modifier.fillMaxSize(), color=Color(0xFF08080D)) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp)) {
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=18.dp)) {
                     Spacer(Modifier.height(22.dp))
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Column {
@@ -369,10 +370,15 @@ class MainActivity : ComponentActivity() {
                             IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth().background(Color(0xFF121119),RoundedCornerShape(18.dp)).padding(vertical=11.dp),horizontalArrangement=Arrangement.SpaceAround) {
-                        NavIcon(Icons.Default.LibraryMusic,"Músicas"){tab="Músicas"}; NavIcon(Icons.Default.Folder,"Pastas"){tab="Pastas"}
-                        NavIcon(Icons.Default.QueueMusic,"Playlists"){tab="Playlists"}; NavIcon(Icons.Default.Equalizer,"Equalizador"){showEq=true}
+                    Spacer(Modifier.height(14.dp))
+                    }
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=18.dp, vertical=8.dp)
+                        .background(Color(0xFF121119),RoundedCornerShape(18.dp)).padding(vertical=11.dp),
+                        horizontalArrangement=Arrangement.SpaceAround) {
+                        NavIcon(Icons.Default.LibraryMusic,"Músicas"){tab="Músicas"}
+                        NavIcon(Icons.Default.Folder,"Pastas"){tab="Pastas"}
+                        NavIcon(Icons.Default.QueueMusic,"Playlists"){tab="Playlists"}
+                        NavIcon(Icons.Default.Equalizer,"Equalizador"){showEq=true}
                     }
                 }
             }
