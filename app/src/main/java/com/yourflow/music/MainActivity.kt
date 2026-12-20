@@ -108,8 +108,17 @@ class MainActivity : ComponentActivity() {
         var duration by remember { mutableLongStateOf(0L) }
         var shuffle by remember { mutableStateOf(false) }
         var repeatMode by remember { mutableIntStateOf(0) }
+        val skipNextTrack = {
+            controller?.let { c -> if (c.hasNextMediaItem()) c.seekToNextMediaItem() }
+        }
+        val skipPreviousTrack = {
+            controller?.let { c ->
+                val index = c.currentMediaItemIndex
+                if (index > 0) c.seekToMediaItem(index - 1) else c.seekTo(0L)
+            }
+        }
         val startSong: (Song) -> Unit = { song ->
-            playSong(song); selected = song; history = readHistory(); playing = true; miniPlayerDismissed = false; showNowPlaying = true
+            playSong(song, songs); selected = song; history = readHistory(); playing = true; miniPlayerDismissed = false; showNowPlaying = true
         }
         val startPlaylist: (String, List<Long>) -> Unit = { name, ids ->
             val first = ids.firstNotNullOfOrNull { id -> songs.firstOrNull { it.id == id } }
@@ -168,6 +177,14 @@ class MainActivity : ComponentActivity() {
                     ?: songs.firstOrNull { it.title == title && it.artist == artist }?.let { selected = it }
             }
             onDispose { c?.removeListener(listener) }
+        }
+        LaunchedEffect(miniPlayerDismissed) {
+            if (miniPlayerDismissed) {
+                delay(300)
+                selected = null
+                position = 0L
+                duration = 0L
+            }
         }
         LaunchedEffect(selected, playing) {
             var lastHistorySave = 0L
@@ -438,7 +455,12 @@ class MainActivity : ComponentActivity() {
                                         onDragEnd = {
                                             when {
                                                 dragY < -70f && abs(dragY) > abs(dragX) -> showNowPlaying = true
-                                                abs(dragX) > 90f -> miniPlayerDismissed = true
+                                                abs(dragX) > 90f -> {
+                                                    miniPlayerDismissed = true
+                                                    playing = false
+                                                    controller?.stop()
+                                                    controller?.clearMediaItems()
+                                                }
                                             }
                                             dragX = 0f; dragY = 0f
                                         },
@@ -546,8 +568,8 @@ class MainActivity : ComponentActivity() {
                                 onDragEnd = {
                                     when {
                                         abs(dragX) > 90f && abs(dragX) > abs(dragY) -> {
-                                            if (dragX < 0f) controller?.seekToNextMediaItem()
-                                            else controller?.seekToPreviousMediaItem()
+                                            if (dragX < 0f) skipNextTrack()
+                                            else skipPreviousTrack()
                                         }
                                         dragY > 90f && dragY > abs(dragX) -> onClose()
                                     }
@@ -576,11 +598,11 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { onShuffleChange(!shuffle); controller?.shuffleModeEnabled = !shuffle }) { Icon(Icons.Default.Shuffle, "Aleatório", tint = if (shuffle) Color(0xFFC4A1FF) else Color.Gray) }
-                        IconButton(onClick = { controller?.seekToPreviousMediaItem() }) { Icon(Icons.Default.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(34.dp)) }
+                        IconButton(onClick = { skipPreviousTrack() }) { Icon(Icons.Default.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(34.dp)) }
                         FilledIconButton(onClick = { if (controller?.isPlaying == true) { controller?.pause(); onPlayingChange(false) } else { controller?.play(); onPlayingChange(true) } }, modifier = Modifier.size(68.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFB58CFF), contentColor = Color(0xFF160F20))) {
                             Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play/Pause", modifier = Modifier.size(38.dp))
                         }
-                        IconButton(onClick = { controller?.seekToNextMediaItem() }) { Icon(Icons.Default.SkipNext, "Próxima", tint = Color.White, modifier = Modifier.size(34.dp)) }
+                        IconButton(onClick = { skipNextTrack() }) { Icon(Icons.Default.SkipNext, "Próxima", tint = Color.White, modifier = Modifier.size(34.dp)) }
                         IconButton(onClick = { onRepeatChange((repeatMode + 1) % 3); controller?.repeatMode = when((repeatMode + 1) % 3) { 1 -> androidx.media3.common.Player.REPEAT_MODE_ALL; 2 -> androidx.media3.common.Player.REPEAT_MODE_ONE; else -> androidx.media3.common.Player.REPEAT_MODE_OFF } }) { Icon(Icons.Default.Repeat, "Repetir", tint = if (repeatMode != 0) Color(0xFFC4A1FF) else Color.Gray) }
                     }
                 }
@@ -589,11 +611,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun formatTime(ms:Long):String { val total=(ms/1000).coerceAtLeast(0); return "%d:%02d".format(total/60,total%60) }
-    private fun playSong(song:Song) {
-        val c=controller ?: return
+    private fun playSong(song: Song, librarySongs: List<Song>) {
+        val c = controller ?: return
+        val queue = librarySongs.map { track ->
+            val metadata = MediaMetadata.Builder()
+                .setTitle(track.title)
+                .setArtist(track.artist)
+                .setAlbumTitle(track.album)
+                .build()
+            MediaItem.Builder().setUri(track.uri).setMediaMetadata(metadata).build()
+        }
+        val startIndex = librarySongs.indexOfFirst { it.id == song.id }
+        if (queue.isEmpty() || startIndex < 0) return
         recordHistoryStart(song)
-        val metadata=MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()
-        c.setMediaItem(MediaItem.Builder().setUri(song.uri).setMediaMetadata(metadata).build()); c.prepare(); c.play()
+        c.setMediaItems(queue, startIndex, 0L)
+        c.prepare()
+        c.play()
     }
     private fun playPlaylist(name:String,ids:List<Long>,all:List<Song>) {
         val c=controller ?: return
