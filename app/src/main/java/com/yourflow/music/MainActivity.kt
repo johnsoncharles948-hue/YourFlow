@@ -1218,7 +1218,7 @@ class MainActivity : ComponentActivity() {
         editor.apply()
     }
     private fun readFavorites():Set<Long> = getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("favorite_song_ids",emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
-    private fun saveFavorites(ids:Set<Long>) { getSharedPreferences(PREFS,MODE_PRIVATE).edit().putStringSet("favorite_song_ids",ids.map { it.toString() }.toSet()).apply() }
+    private fun saveFavorites(ids:Set<Long>) { getSharedPreferences(PREFS,MODE_PRIVATE).edit().putStringSet("favorite_song_ids",ids.map { it.toString() }.toSet()).apply(); sendBroadcast(Intent("com.yourflow.music.WIDGET_REFRESH").setPackage(packageName)) }
     private fun readListeningEvents():List<ListeningEvent> = getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("listening_events",emptySet()).orEmpty().mapNotNull {
         val p=it.split('|'); if(p.size!=2) null else runCatching { ListeningEvent(p[0].toLong(),p[1].toLong()) }.getOrNull()
     }.sortedByDescending { it.timestamp }
