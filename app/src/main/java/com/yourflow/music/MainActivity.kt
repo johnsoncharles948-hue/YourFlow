@@ -215,7 +215,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (showNowPlaying && selected != null) NowPlayingDialog(selected!!, onClose = { showNowPlaying = false }, onLyrics = { showLyrics = true }, onEqualizer = { showEq = true })
+        if (showNowPlaying && selected != null) NowPlayingDialog(selected!!, position, duration, playing, shuffle, repeatMode, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onClose = { showNowPlaying = false }, onLyrics = { showLyrics = true }, onEqualizer = { showEq = true })
         if(showCreate) AlertDialog(onDismissRequest={showCreate=false},title={Text("Nova playlist")},text={OutlinedTextField(value=playlistName,onValueChange={playlistName=it},label={Text("Nome da playlist")},singleLine=true)},confirmButton={TextButton(onClick={
             val n=playlistName.trim(); if(n.isNotEmpty() && !playlists.containsKey(n)) { playlists=playlists+(n to emptyList()); savePlaylists(playlists) }
             playlistName="";showCreate=false
@@ -264,7 +264,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NowPlayingDialog(song: Song, onClose: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit) {
+    private fun NowPlayingDialog(song: Song, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onClose: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit) {
         androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             Column(Modifier.fillMaxSize().background(Color(0xFF0B0910)).padding(horizontal = 24.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -284,20 +284,20 @@ class MainActivity : ComponentActivity() {
                         }
                         IconButton(onClick = onLyrics) { Icon(Icons.Default.Lyrics, "Letras", tint = Color(0xFFBE9BFF)) }
                     }
-                    Slider(value = if (duration > 0) position.coerceIn(0L, duration).toFloat() else 0f, onValueChange = { position = it.toLong() }, onValueChangeFinished = { controller?.seekTo(position) }, valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()), colors = SliderDefaults.colors(thumbColor = Color(0xFFC4A1FF), activeTrackColor = Color(0xFF9B6CE0), inactiveTrackColor = Color(0xFF39313F)))
+                    Slider(value = if (duration > 0) position.coerceIn(0L, duration).toFloat() else 0f, onValueChange = { onPositionChange(it.toLong()) }, onValueChangeFinished = { controller?.seekTo(position) }, valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()), colors = SliderDefaults.colors(thumbColor = Color(0xFFC4A1FF), activeTrackColor = Color(0xFF9B6CE0), inactiveTrackColor = Color(0xFF39313F)))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(formatTime(position), color = Color.Gray, fontSize = 11.sp)
                         Text(formatTime(duration), color = Color.Gray, fontSize = 11.sp)
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { shuffle = !shuffle; controller?.shuffleModeEnabled = shuffle }) { Icon(Icons.Default.Shuffle, "Aleatório", tint = if (shuffle) Color(0xFFC4A1FF) else Color.Gray) }
+                        IconButton(onClick = { onShuffleChange(!shuffle); controller?.shuffleModeEnabled = !shuffle }) { Icon(Icons.Default.Shuffle, "Aleatório", tint = if (shuffle) Color(0xFFC4A1FF) else Color.Gray) }
                         IconButton(onClick = { controller?.seekToPreviousMediaItem() }) { Icon(Icons.Default.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(34.dp)) }
-                        FilledIconButton(onClick = { if (controller?.isPlaying == true) { controller?.pause(); playing = false } else { controller?.play(); playing = true } }, modifier = Modifier.size(68.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFB58CFF), contentColor = Color(0xFF160F20))) {
+                        FilledIconButton(onClick = { if (controller?.isPlaying == true) { controller?.pause(); onPlayingChange(false) } else { controller?.play(); onPlayingChange(true) } }, modifier = Modifier.size(68.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFB58CFF), contentColor = Color(0xFF160F20))) {
                             Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play/Pause", modifier = Modifier.size(38.dp))
                         }
                         IconButton(onClick = { controller?.seekToNextMediaItem() }) { Icon(Icons.Default.SkipNext, "Próxima", tint = Color.White, modifier = Modifier.size(34.dp)) }
-                        IconButton(onClick = { repeatMode = (repeatMode + 1) % 3; controller?.repeatMode = when(repeatMode) { 1 -> androidx.media3.common.Player.REPEAT_MODE_ALL; 2 -> androidx.media3.common.Player.REPEAT_MODE_ONE; else -> androidx.media3.common.Player.REPEAT_MODE_OFF } }) { Icon(Icons.Default.Repeat, "Repetir", tint = if (repeatMode != 0) Color(0xFFC4A1FF) else Color.Gray) }
+                        IconButton(onClick = { onRepeatChange((repeatMode + 1) % 3); controller?.repeatMode = when((repeatMode + 1) % 3) { 1 -> androidx.media3.common.Player.REPEAT_MODE_ALL; 2 -> androidx.media3.common.Player.REPEAT_MODE_ONE; else -> androidx.media3.common.Player.REPEAT_MODE_OFF } }) { Icon(Icons.Default.Repeat, "Repetir", tint = if (repeatMode != 0) Color(0xFFC4A1FF) else Color.Gray) }
                     }
                 }
             }
