@@ -364,16 +364,17 @@ class VideosActivity : ComponentActivity() {
                     scope.launch {
                         try {
                             googleCastMessage = "Preparando vídeo para o Google Cast..."
-                            val server = withContext(Dispatchers.IO) {
-                                LocalVideoHttpServer(
+                            val (server, url) = withContext(Dispatchers.IO) {
+                                val created = LocalVideoHttpServer(
                                     context.contentResolver,
                                     video.uri,
                                     context.contentResolver.getType(video.uri) ?: "video/mp4"
-                                ).also { it.startStreaming() }
+                                )
+                                val address = created.startStreaming()
+                                created to address
                             }
                             castServer?.stop()
                             castServer = server
-                            val url = server.startStreaming()
                             val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
                                 putString(MediaMetadata.KEY_TITLE, video.displayTitle)
                             }
