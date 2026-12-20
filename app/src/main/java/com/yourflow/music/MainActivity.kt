@@ -35,6 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import kotlin.math.abs
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -102,11 +109,11 @@ class MainActivity : ComponentActivity() {
         var shuffle by remember { mutableStateOf(false) }
         var repeatMode by remember { mutableIntStateOf(0) }
         val startSong: (Song) -> Unit = { song ->
-            playSong(song); selected = song; playing = true; miniPlayerDismissed = false; showNowPlaying = true
+            playSong(song); selected = song; history = readHistory(); playing = true; miniPlayerDismissed = false; showNowPlaying = true
         }
         val startPlaylist: (String, List<Long>) -> Unit = { name, ids ->
             val first = ids.firstNotNullOfOrNull { id -> songs.firstOrNull { it.id == id } }
-            if (first != null) { playPlaylist(name, ids, songs); selected = first; playing = true; miniPlayerDismissed = false; showNowPlaying = true }
+            if (first != null) { playPlaylist(name, ids, songs); selected = first; history = readHistory(); playing = true; miniPlayerDismissed = false; showNowPlaying = true }
         }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -132,10 +139,12 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(Unit) {
             hasPermission = ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED
-            if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
         }
         LaunchedEffect(selectedFolders, hasPermission) {
-            if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
+            if (hasPermission) {
+                val loaded = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
+                songs = loaded
+            }
         }
         DisposableEffect(controller, songs) {
             val c = controller
@@ -171,9 +180,8 @@ class MainActivity : ComponentActivity() {
                     val index = lyricLines.indexOfLast { it.timeMs <= position }
                     if (index >= 0) currentLyric = index
                     val now = System.currentTimeMillis()
-                    if (now - lastHistorySave >= 5000L) {
+                    if (now - lastHistorySave >= 15000L) {
                         updateHistoryProgress(selected!!, position, duration)
-                        history = readHistory()
                         lastHistorySave = now
                     }
                 }
@@ -264,8 +272,11 @@ class MainActivity : ComponentActivity() {
                         when(tab) {
                             "Músicas" -> {
                                 Text("${songs.size} faixas encontradas",color=Color.Gray,fontSize=12.sp)
-                                Column(Modifier.fillMaxWidth().padding(vertical=8.dp)) {
-                                    filteredSongs.forEach { song ->
+                                androidx.compose.foundation.lazy.LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    items(filteredSongs, key = { it.id }) { song ->
                                         Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF121119), RoundedCornerShape(16.dp)).padding(horizontal=9.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                                             Artwork(song, Modifier.size(50.dp), 13)
                                             Column(Modifier.weight(1f).clickable { startSong(song) }.padding(start=11.dp)) {
@@ -411,25 +422,27 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(14.dp))
                     }
-                    selected?.takeUnless { miniPlayerDismissed }?.let { song ->
+                    AnimatedVisibility(
+                        visible = selected != null && !miniPlayerDismissed && !showNowPlaying,
+                        enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(320)) + fadeIn(tween(220)),
+                        exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(260)) + fadeOut(tween(180))
+                    ) {
+                      selected?.let { song ->
                         Row(
                             Modifier.fillMaxWidth()
                                 .pointerInput(song.id) {
-                                    var dragAmount = 0f
-                                    detectHorizontalDragGestures(
-                                        onHorizontalDrag = { change, amount -> dragAmount += amount; change.consume() },
+                                    var dragX = 0f
+                                    var dragY = 0f
+                                    detectDragGestures(
+                                        onDrag = { change, amount -> dragX += amount.x; dragY += amount.y; change.consume() },
                                         onDragEnd = {
-                                            if (abs(dragAmount) > 90f) {
-                                                controller?.stop()
-                                                controller?.clearMediaItems()
-                                                selected = null
-                                                playing = false
-                                                showNowPlaying = false
-                                                miniPlayerDismissed = true
+                                            when {
+                                                dragY < -70f && abs(dragY) > abs(dragX) -> showNowPlaying = true
+                                                abs(dragX) > 90f -> miniPlayerDismissed = true
                                             }
-                                            dragAmount = 0f
+                                            dragX = 0f; dragY = 0f
                                         },
-                                        onDragCancel = { dragAmount = 0f }
+                                        onDragCancel = { dragX = 0f; dragY = 0f }
                                     )
                                 }
                                 .clickable { showNowPlaying = true }
@@ -448,6 +461,7 @@ class MainActivity : ComponentActivity() {
                             IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
                             IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
                         }
+                      }
                     }
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=18.dp, vertical=8.dp)
                         .background(Color(0xFF121119),RoundedCornerShape(18.dp)).padding(vertical=11.dp),
@@ -522,7 +536,30 @@ class MainActivity : ComponentActivity() {
                     }
                     IconButton(onClick = onEqualizer) { Icon(Icons.Default.Equalizer, "Equalizador", tint = Color.White) }
                 }
-                Artwork(song, Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 4.dp), 24)
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 4.dp)
+                        .pointerInput(song.id) {
+                            var dragX = 0f
+                            var dragY = 0f
+                            detectDragGestures(
+                                onDrag = { change, amount -> dragX += amount.x; dragY += amount.y; change.consume() },
+                                onDragEnd = {
+                                    when {
+                                        abs(dragX) > 90f && abs(dragX) > abs(dragY) -> {
+                                            if (dragX < 0f) controller?.seekToNextMediaItem()
+                                            else controller?.seekToPreviousMediaItem()
+                                        }
+                                        dragY > 90f && dragY > abs(dragX) -> onClose()
+                                    }
+                                    dragX = 0f; dragY = 0f
+                                },
+                                onDragCancel = { dragX = 0f; dragY = 0f }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Artwork(song, Modifier.fillMaxSize(), 24)
+                }
                 Column(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
