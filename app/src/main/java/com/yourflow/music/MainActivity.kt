@@ -776,6 +776,7 @@ class MainActivity : ComponentActivity() {
                                 Spacer(Modifier.height(5.dp))
                                 LinearProgressIndicator(progress=if(duration>0) (position.toFloat()/duration).coerceIn(0f,1f) else 0f,modifier=Modifier.fillMaxWidth().height(2.dp),color=Color(0xFFB58CFF),trackColor=Color(0xFF51475E))
                             }
+                            IconButton(onClick={if(song.id in favorites){favorites=favorites-song.id}else{favorites=favorites+song.id};saveFavorites(favorites)}) { Icon(if(song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Favoritar",tint=Color(0xFFE58AA7)) }
                             IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
                             IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
                         }
@@ -794,7 +795,7 @@ class MainActivity : ComponentActivity() {
         }
         if (showNowPlaying && selected != null) {
             key(selected!!.id) {
-                NowPlayingDialog(selected!!, position, duration, playing, shuffle, repeatMode, lyricLines, lyricText, currentLyric, lyricsLoading, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onOpenFullLyrics = { showFullLyrics = true }, onEqualizer = { showEq = true })
+                NowPlayingDialog(selected!!, selected!!.id in favorites, { if(selected!!.id in favorites){favorites=favorites-selected!!.id}else{favorites=favorites+selected!!.id};saveFavorites(favorites) }, position, duration, playing, shuffle, repeatMode, lyricLines, lyricText, currentLyric, lyricsLoading, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onOpenFullLyrics = { showFullLyrics = true }, onEqualizer = { showEq = true })
             }
         }
 
@@ -1006,7 +1007,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NowPlayingDialog(song: Song, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, lyrics: List<LyricLine>, plainLyrics: String, currentLine: Int, lyricsLoading: Boolean, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onSkipPrevious: () -> Unit, onSkipNext: () -> Unit, onClose: () -> Unit, onOpenFullLyrics: () -> Unit, onEqualizer: () -> Unit) {
+    private fun NowPlayingDialog(song: Song, isFavorite: Boolean, onToggleFavorite: () -> Unit, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, lyrics: List<LyricLine>, plainLyrics: String, currentLine: Int, lyricsLoading: Boolean, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onSkipPrevious: () -> Unit, onSkipNext: () -> Unit, onClose: () -> Unit, onOpenFullLyrics: () -> Unit, onEqualizer: () -> Unit) {
         val ambientColor by produceState(initialValue = Color(0xFF34234F), song.id, song.albumId) {
             value = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1071,6 +1072,7 @@ class MainActivity : ComponentActivity() {
                             Text(song.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                             Text(song.artist, color = Color(0xFFAAA3B5), fontSize = 15.sp, maxLines = 1)
                         }
+                        IconButton(onClick = onToggleFavorite) { Icon(if(isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favoritar", tint = Color(0xFFE58AA7)) }
                         IconButton(onClick = onOpenFullLyrics) { Icon(Icons.Default.Lyrics, "Abrir letra", tint = Color(0xFFBE9BFF)) }
                     }
                     Slider(value = if (duration > 0) position.coerceIn(0L, duration).toFloat() else 0f, onValueChange = { onPositionChange(it.toLong()) }, onValueChangeFinished = { controller?.seekTo(position) }, valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()), colors = SliderDefaults.colors(thumbColor = Color(0xFFC4A1FF), activeTrackColor = Color(0xFF9B6CE0), inactiveTrackColor = Color(0xFF39313F)))
