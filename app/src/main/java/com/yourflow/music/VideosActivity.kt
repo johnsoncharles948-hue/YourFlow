@@ -1,0 +1,330 @@
+package com.yourflow.music
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+private data class LocalVideo(
+    val id: Long,
+    val title: String,
+    val uri: android.net.Uri,
+    val duration: Long,
+    val path: String,
+    val category: String
+)
+
+class VideosActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(10, 11, 15)
+        window.navigationBarColor = android.graphics.Color.rgb(10, 11, 15)
+        setContent { VideosHome(onBack = { finish() }) }
+    }
+
+    @Composable
+    private fun VideosHome(onBack: () -> Unit) {
+        val context = LocalContext.current
+        var videos by remember { mutableStateOf(emptyList<LocalVideo>()) }
+        var selectedCategory by remember { mutableStateOf("Início") }
+        var selectedVideo by remember { mutableStateOf<LocalVideo?>(null) }
+        var query by remember { mutableStateOf("") }
+        var permissionGranted by remember { mutableStateOf(false) }
+        var loading by remember { mutableStateOf(false) }
+        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+        val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            permissionGranted = granted
+        }
+
+        fun refreshVideos() {
+            loading = true
+        }
+
+        LaunchedEffect(Unit) {
+            permissionGranted = ContextCompat.checkSelfPermission(this@VideosActivity, permission) == PackageManager.PERMISSION_GRANTED
+        }
+        LaunchedEffect(permissionGranted) {
+            if (permissionGranted) {
+                loading = true
+                videos = withContext(Dispatchers.IO) { loadLocalVideos() }
+                loading = false
+            }
+        }
+
+        val visibleVideos = remember(videos, selectedCategory, query) {
+            val byCategory = when (selectedCategory) {
+                "Filmes" -> videos.filter { it.category == "Filmes" }
+                "Séries" -> videos.filter { it.category == "Séries" }
+                "Animes" -> videos.filter { it.category == "Animes" }
+                "Meus vídeos" -> videos.filter { it.category == "Meus vídeos" }
+                "Não identificados" -> videos.filter { it.category == "Não identificados" }
+                else -> videos
+            }
+            byCategory.filter { it.title.contains(query, true) }.sortedBy { it.title.lowercase(Locale.ROOT) }
+        }
+
+        MaterialTheme(colorScheme = darkColorScheme(
+            primary = Color(0xFFB58CFF),
+            secondary = Color(0xFF9D70F5),
+            background = Color(0xFF090A0F),
+            surface = Color(0xFF171922)
+        )) {
+            Surface(Modifier.fillMaxSize(), color = Color(0xFF090A0F)) {
+                if (selectedVideo != null) {
+                    VideoPlayback(video = selectedVideo!!, onBack = { selectedVideo = null })
+                } else {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+                        Spacer(Modifier.height(18.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.Default.ArrowBack, "Voltar para música", tint = Color.White)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("YourFlow", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Light)
+                                Text("SUA CENTRAL DE VÍDEOS", color = Color(0xFF9EA4B5), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                            }
+                            Icon(Icons.Default.VideoLibrary, null, tint = Color(0xFFB7C8F5), modifier = Modifier.size(27.dp))
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xFF1B2030)).padding(17.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("SUA BIBLIOTECA", color = Color(0xFFB7C8F5), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text("O que vamos assistir?", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${videos.size} vídeos encontrados", color = Color(0xFFADB4C5), fontSize = 11.sp)
+                            }
+                            Icon(Icons.Default.Movie, null, tint = Color(0xFFB7C8F5), modifier = Modifier.size(42.dp))
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        OutlinedTextField(
+                            value = query, onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            placeholder = { Text("Buscar na biblioteca") },
+                            leadingIcon = { Icon(Icons.Default.Search, null) },
+                            shape = RoundedCornerShape(15.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                focusedBorderColor = Color(0xFF9FB9F0), unfocusedBorderColor = Color(0xFF343A49)
+                            )
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("Início", "Filmes", "Séries", "Animes", "Meus vídeos", "Não identificados").forEach { category ->
+                                FilterChip(
+                                    selected = selectedCategory == category,
+                                    onClick = { selectedCategory = category },
+                                    label = { Text(category, maxLines = 1, softWrap = false) }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        if (!permissionGranted) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Default.VideoLibrary, null, tint = Color(0xFFB7C8F5), modifier = Modifier.size(58.dp))
+                                    Spacer(Modifier.height(12.dp))
+                                    Text("Sua biblioteca de vídeos", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Permita acesso aos vídeos do dispositivo.", color = Color.Gray, fontSize = 12.sp)
+                                    Spacer(Modifier.height(14.dp))
+                                    Button(onClick = { permissionLauncher.launch(permission) }) { Text("Permitir acesso") }
+                                }
+                            }
+                        } else if (loading) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        } else if (videos.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Default.Movie, null, tint = Color(0xFF7F8799), modifier = Modifier.size(54.dp))
+                                    Text("Nenhum vídeo encontrado", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Os vídeos do seu celular aparecerão aqui.", color = Color.Gray, fontSize = 12.sp)
+                                    Spacer(Modifier.height(12.dp))
+                                    OutlinedButton(onClick = { refreshVideos(); }) { Text("Atualizar biblioteca") }
+                                }
+                            }
+                        } else if (visibleVideos.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text("Nenhum vídeo nesta categoria.", color = Color.Gray)
+                            }
+                        } else {
+                            Text(
+                                if (selectedCategory == "Início") "Sua coleção" else selectedCategory,
+                                color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            Text("${visibleVideos.size} itens", color = Color.Gray, fontSize = 11.sp)
+                            Spacer(Modifier.height(8.dp))
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(2),
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = 24.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(15.dp)
+                            ) {
+                                items(visibleVideos, key = { it.id }) { video ->
+                                    Column(Modifier.clickable { selectedVideo = video }) {
+                                        Box {
+                                            VideoThumbnail(video, Modifier.fillMaxWidth().aspectRatio(0.72f))
+                                            Box(
+                                                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp)
+                                                    .background(Color(0xCC11141D), RoundedCornerShape(50)),
+                                                contentAlignment = Alignment.Center
+                                            ) { Icon(Icons.Default.PlayArrow, "Reproduzir", tint = Color.White) }
+                                            Text(
+                                                formatVideoDuration(video.duration),
+                                                Modifier.align(Alignment.BottomStart).padding(7.dp)
+                                                    .background(Color(0xCC080A10), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
+                                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        Spacer(Modifier.height(7.dp))
+                                        Text(video.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                        Text(video.category, color = Color(0xFF929AAA), fontSize = 10.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun VideoThumbnail(video: LocalVideo, modifier: Modifier = Modifier) {
+        var bitmap by remember(video.id) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(video.id) {
+            bitmap = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= 29) contentResolver.loadThumbnail(video.uri, android.util.Size(480, 640), null)
+                    else {
+                        @Suppress("DEPRECATION")
+                        MediaStore.Video.Thumbnails.getThumbnail(contentResolver, video.id, MediaStore.Video.Thumbnails.MINI_KIND, null)
+                    }
+                }.getOrNull()
+            }
+        }
+        Box(modifier.clip(RoundedCornerShape(13.dp)).background(Color(0xFF202431)), contentAlignment = Alignment.Center) {
+            if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Icon(Icons.Default.Movie, null, tint = Color(0xFF778198), modifier = Modifier.size(38.dp))
+        }
+    }
+
+    @Composable
+    private fun VideoPlayback(video: LocalVideo, onBack: () -> Unit) {
+        val context = LocalContext.current
+        val player = remember(video.id) { ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(video.uri))
+            prepare()
+            playWhenReady = true
+        } }
+        DisposableEffect(player) { onDispose { player.release() } }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            AndroidView(
+                factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
+                modifier = Modifier.fillMaxSize()
+            )
+            Row(
+                Modifier.align(Alignment.TopStart).fillMaxWidth()
+                    .background(Color(0x66000000)).padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Voltar", tint = Color.White) }
+                Text(video.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+
+    private fun loadLocalVideos(): List<LocalVideo> {
+        val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val projection = mutableListOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.DURATION
+        )
+        projection += if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA
+        val result = mutableListOf<LocalVideo>()
+        contentResolver.query(collection, projection.toTypedArray(), null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+            val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+            val pathCol = cursor.getColumnIndexOrThrow(if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idCol)
+                val name = cursor.getString(nameCol).orEmpty().substringBeforeLast('.').ifBlank { "Vídeo sem nome" }
+                val path = cursor.getString(pathCol).orEmpty().replace('\\', '/')
+                val uri = ContentUris.withAppendedId(collection, id)
+                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path))
+            }
+        }
+        return result
+    }
+
+    private fun classifyVideo(name: String, path: String): String {
+        val normalized = (name + " " + path).lowercase(Locale.ROOT)
+        val personalPath = listOf("/dcim/", "dcim/camera", "camera/", "pictures/", "whatsapp/", "telegram/", "screenrecord", "screen recordings")
+        if (personalPath.any { normalized.contains(it) } || Regex("^(vid|mov|pxl|rec)[-_ ]?\\d", RegexOption.IGNORE_CASE).containsMatchIn(name)) return "Meus vídeos"
+        if (Regex("(?i)(?:s\\d{1,2}\\s*e\\d{1,3}|\\d{1,2}x\\d{1,3}|temporada\\s*\\d+|season\\s*\\d+)").containsMatchIn(name)) {
+            return if (normalized.contains("anime")) "Animes" else "Séries"
+        }
+        if (normalized.contains("anime")) return "Animes"
+        if (path.contains("Movies", true) || Regex("(19|20)\\d{2}").containsMatchIn(name) ||
+            Regex("(?i)(1080p|720p|2160p|4k|bluray|blu[ -]?ray|web[ -]?dl|webrip|hdrip)").containsMatchIn(name)) return "Filmes"
+        return "Não identificados"
+    }
+
+    private fun formatVideoDuration(durationMs: Long): String {
+        val total = (durationMs / 1000).coerceAtLeast(0)
+        val hours = total / 3600
+        val minutes = (total % 3600) / 60
+        val seconds = total % 60
+        return if (hours > 0) String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, seconds)
+        else String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
+    }
+}
