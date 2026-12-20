@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -76,6 +77,7 @@ class VideosActivity : ComponentActivity() {
         var permissionGranted by remember { mutableStateOf(false) }
         var loading by remember { mutableStateOf(true) }
         var refreshVersion by remember { mutableIntStateOf(0) }
+        BackHandler(enabled = selectedVideo != null) { selectedVideo = null }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             permissionGranted = granted
