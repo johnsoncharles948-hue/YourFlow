@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -235,7 +234,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     if (artistGroups.isEmpty()) {
-                                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.Center) {
+                                        Box(Modifier.fillMaxWidth(), contentAlignment=Alignment.Center) {
                                             Column(horizontalAlignment=Alignment.CenterHorizontally) {
                                                 Icon(Icons.Default.People, null, tint=Color(0xFFB58CFF), modifier=Modifier.size(50.dp))
                                                 Spacer(Modifier.height(10.dp))
@@ -307,7 +306,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 if (selectedFolders.isEmpty()) {
-                                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.Center) {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment=Alignment.Center) {
                                         Column(horizontalAlignment=Alignment.CenterHorizontally) {
                                             Icon(Icons.Default.FolderOpen, null, tint=Color(0xFFB58CFF), modifier=Modifier.size(52.dp))
                                             Spacer(Modifier.height(10.dp))
