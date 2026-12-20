@@ -81,7 +81,7 @@ class VideosActivity : ComponentActivity() {
         var permissionGranted by remember { mutableStateOf(false) }
         var loading by remember { mutableStateOf(true) }
         var refreshVersion by remember { mutableIntStateOf(0) }
-        var tmdbApiKey by remember { mutableStateOf(context.getSharedPreferences("yourflow_video_settings", MODE_PRIVATE).getString("tmdb_api_key", "").orEmpty()) }
+        var tmdbApiKey by remember { mutableStateOf(TmdbTokenStorage.load(context).orEmpty()) }
         var showTmdbSettings by remember { mutableStateOf(false) }
         var tmdbKeyInput by remember { mutableStateOf(tmdbApiKey) }
         BackHandler(enabled = selectedVideo != null) { selectedVideo = null }
@@ -256,15 +256,15 @@ class VideosActivity : ComponentActivity() {
                         title = { Text("Identificação automática de filmes") },
                         text = {
                             Column {
-                                Text("Cole sua chave de API do TMDB. Ela será salva somente neste aparelho. A identificação altera apenas o título e a capa exibidos no YourFlow; o arquivo original não será renomeado.")
+                                Text("Cole seu Token de leitura da API (API Read Access Token) do TMDB. Ele será armazenado criptografado neste aparelho. A identificação altera apenas o título e a capa exibidos no YourFlow; o arquivo original não será renomeado.")
                                 Spacer(Modifier.height(12.dp))
-                                OutlinedTextField(value = tmdbKeyInput, onValueChange = { tmdbKeyInput = it }, label = { Text("Chave de API do TMDB") }, singleLine = true)
+                                OutlinedTextField(value = tmdbKeyInput, onValueChange = { tmdbKeyInput = it }, label = { Text("Token de leitura da API do TMDB") }, singleLine = true)
                             }
                         },
                         confirmButton = {
                             TextButton(onClick = {
                                 val input = tmdbKeyInput.trim()
-                                context.getSharedPreferences("yourflow_video_settings", MODE_PRIVATE).edit().putString("tmdb_api_key", input).apply()
+                                if (input.isBlank()) TmdbTokenStorage.clear(context) else TmdbTokenStorage.save(context, input)
                                 tmdbApiKey = input
                                 showTmdbSettings = false
                                 refreshVersion++
