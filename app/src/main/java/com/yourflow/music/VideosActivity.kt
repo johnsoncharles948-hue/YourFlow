@@ -88,7 +88,7 @@ class VideosActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        DLNACast.cleanup()
+        runCatching { DLNACast.cleanup() }
         super.onDestroy()
     }
 
@@ -577,39 +577,58 @@ class VideosActivity : ComponentActivity() {
 
     private fun enrichMoviesWithTmdb(localVideos: List<LocalVideo>, apiKey: String, context: android.content.Context): Pair<List<LocalVideo>, String> {
         val prefs = context.getSharedPreferences("yourflow_tmdb_cache", android.content.Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val negativeCacheDuration = 6L * 60L * 60L * 1000L
+        val artworkRefreshDuration = 7L * 24L * 60L * 60L * 1000L
         var checked = 0
         var identified = 0
+        var withPoster = 0
         var firstError: String? = null
+
         val enriched = localVideos.map { video ->
             if (video.category == "Meus vídeos" || video.category == "Séries" || video.category == "Animes") return@map video
             checked++
-            val cacheKey = "movie_v2_${video.id}_${apiKey.hashCode()}"
+
+            val cacheKey = "movie_v3_${video.id}_${apiKey.trim().hashCode()}"
             val cachedTitle = prefs.getString("${cacheKey}_title", null)
-            if (cachedTitle != null) {
+            val cachedPoster = prefs.getString("${cacheKey}_poster", null)
+            val checkedAt = prefs.getLong("${cacheKey}_checked_at", 0L)
+            val cacheAge = if (checkedAt > 0L) (now - checkedAt).coerceAtLeast(0L) else Long.MAX_VALUE
+
+            if (!cachedTitle.isNullOrBlank() && !cachedPoster.isNullOrBlank() && cacheAge < artworkRefreshDuration) {
                 identified++
-                video.copy(category = "Filmes", displayTitle = cachedTitle, posterUrl = prefs.getString("${cacheKey}_poster", null))
-            } else if (prefs.getBoolean("${cacheKey}_checked", false)) {
+                withPoster++
+                video.copy(category = "Filmes", displayTitle = cachedTitle, posterUrl = cachedPoster)
+            } else if (cachedTitle.isNullOrBlank() && cacheAge < negativeCacheDuration) {
                 video
             } else {
                 try {
                     val match = TmdbService.findMovie(apiKey, video.title)
-                    prefs.edit().putBoolean("${cacheKey}_checked", true).apply()
+                    prefs.edit().putLong("${cacheKey}_checked_at", now).apply()
                     if (match != null) {
                         identified++
-                        prefs.edit().putString("${cacheKey}_title", match.title).putString("${cacheKey}_poster", match.posterUrl).apply()
+                        if (!match.posterUrl.isNullOrBlank()) withPoster++
+                        prefs.edit()
+                            .putString("${cacheKey}_title", match.title)
+                            .putString("${cacheKey}_poster", match.posterUrl)
+                            .apply()
                         video.copy(category = "Filmes", displayTitle = match.title, posterUrl = match.posterUrl)
-                    } else video
+                    } else {
+                        prefs.edit().remove("${cacheKey}_title").remove("${cacheKey}_poster").apply()
+                        video
+                    }
                 } catch (error: Exception) {
                     if (firstError == null) firstError = error.message ?: error.javaClass.simpleName
                     video
                 }
             }
         }
+
         val status = if (firstError != null && identified == 0) {
             "TMDB não conseguiu responder: " + firstError + ". Confira o token e a conexão."
         } else {
-            "${identified} filme(s) identificado(s) pelo TMDB; ${checked} vídeo(s) analisado(s)." +
-                if (firstError != null) " Alguns itens falharam: " + firstError else ""
+            "${identified} filme(s) identificado(s), ${withPoster} com capa; ${checked} vídeo(s) analisado(s)." +
+                if (firstError != null) " Algumas buscas falharam: " + firstError else ""
         }
         return enriched to status
     }
