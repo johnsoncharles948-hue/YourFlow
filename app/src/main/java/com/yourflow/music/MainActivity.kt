@@ -653,7 +653,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(14.dp))
                     }
                     AnimatedVisibility(
-                        visible = selected != null && !miniPlayerDismissed && !showNowPlaying,
+                        visible = tab == "Músicas" && selected != null && !miniPlayerDismissed && !showNowPlaying,
                         enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(320)) + fadeIn(tween(220)),
                         exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(260)) + fadeOut(tween(180))
                     ) {
