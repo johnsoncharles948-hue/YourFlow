@@ -259,7 +259,7 @@ class MainActivity : ComponentActivity() {
                                 Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                                 Text(song.artist,color=Color(0xFFAAA3B5),fontSize=10.sp,maxLines=1)
                                 Spacer(Modifier.height(5.dp))
-                                LinearProgressIndicator(progress={if(duration>0) (position.toFloat()/duration).coerceIn(0f,1f) else 0f},modifier=Modifier.fillMaxWidth().height(2.dp),color=Color(0xFFB58CFF),trackColor=Color(0xFF51475E))
+                                LinearProgressIndicator(progress=if(duration>0) (position.toFloat()/duration).coerceIn(0f,1f) else 0f,modifier=Modifier.fillMaxWidth().height(2.dp),color=Color(0xFFB58CFF),trackColor=Color(0xFF51475E))
                             }
                             IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
                             IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
