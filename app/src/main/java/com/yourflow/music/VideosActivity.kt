@@ -368,7 +368,7 @@ class VideosActivity : ComponentActivity() {
                             castDevices = DLNACast.search(timeout = 6000L)
                             castMessage = if (castDevices.isEmpty()) "Nenhuma TV compatível encontrada. Confira se o celular e a TV estão no mesmo Wi-Fi e se o recurso DLNA/Media Renderer está ativado na televisão." else "Selecione onde deseja reproduzir."
                         } catch (error: Exception) {
-                            castMessage = "Não foi possível procurar dispositivos: \${error.message ?: "erro de rede"}"
+                            castMessage = "Não foi possível procurar dispositivos: ${error.message ?: "erro de rede"}"
                         } finally { searchingDevices = false }
                     }
                 }) { Icon(Icons.Default.Cast, "Transmitir para TV", tint = Color.White) }
@@ -381,7 +381,7 @@ class VideosActivity : ComponentActivity() {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Transmitindo para \${castingDevice!!.name}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("Transmitindo para ${castingDevice!!.name}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         Text("O celular está funcionando como controle.", color = Color(0xFFB7C8F5), fontSize = 10.sp)
                     }
                     IconButton(enabled = !castBusy, onClick = {
@@ -422,7 +422,7 @@ class VideosActivity : ComponentActivity() {
                                 enabled = !castBusy,
                                 onClick = {
                                     castBusy = true
-                                    castMessage = "Conectando a \${device.name}..."
+                                    castMessage = "Conectando a ${device.name}..."
                                     scope.launch {
                                         try {
                                             val path = video.filePath
@@ -434,7 +434,7 @@ class VideosActivity : ComponentActivity() {
                                             castingDevice = device
                                             showCastDialog = false
                                         } catch (error: Exception) {
-                                            castMessage = "Falha ao transmitir: \${error.message ?: "a TV recusou o vídeo ou o formato não é compatível."}"
+                                            castMessage = "Falha ao transmitir: ${error.message ?: "a TV recusou o vídeo ou o formato não é compatível."}"
                                         } finally { castBusy = false }
                                     }
                                 }
@@ -456,7 +456,7 @@ class VideosActivity : ComponentActivity() {
                                 castDevices = DLNACast.search(timeout = 6000L)
                                 castMessage = if (castDevices.isEmpty()) "Nenhum dispositivo compatível encontrado." else "Selecione sua TV."
                             } catch (error: Exception) {
-                                castMessage = "Erro na busca: \${error.message}"
+                                castMessage = "Erro na busca: ${error.message}"
                             } finally { searchingDevices = false }
                         }
                     }) { Text("Buscar novamente") }
