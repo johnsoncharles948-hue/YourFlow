@@ -466,7 +466,7 @@ class VideosActivity : ComponentActivity() {
                 val name = cursor.getString(nameCol).orEmpty().substringBeforeLast('.').ifBlank { "Vídeo sem nome" }
                 val path = cursor.getString(pathCol).orEmpty().replace('\\', '/')
                 val uri = ContentUris.withAppendedId(collection, id)
-                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path)
+                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path))
             }
         }
         return result
