@@ -829,6 +829,17 @@ class MainActivity : ComponentActivity() {
                     }
                     Row { IconButton(onClick = onEqualizer) { Icon(Icons.Default.Equalizer, "Equalizador", tint = Color.White) } }
                 }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF211B2B)).padding(4.dp), horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    listOf("Música", "Letra").forEachIndexed { index, label ->
+                        val active = lyricsTab == (index == 1)
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (active) Color(0xFF7547B5) else Color.Transparent).clickable {
+                            lyricsTab = index == 1
+                            if (index == 1) onLyrics()
+                        }.padding(vertical=10.dp), contentAlignment=Alignment.Center) {
+                            Text(label, color=Color.White, fontWeight=if(active) FontWeight.Bold else FontWeight.Medium, fontSize=13.sp)
+                        }
+                    }
+                }
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 4.dp)
                         .pointerInput(song.id) {
@@ -851,7 +862,25 @@ class MainActivity : ComponentActivity() {
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Artwork(song, Modifier.fillMaxSize(), 24)
+                    if (!lyricsTab) {
+                        Artwork(song, Modifier.fillMaxSize(), 24)
+                    } else {
+                        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Color(0xFF17131F)).clickable { onOpenFullLyrics() }.padding(20.dp), verticalArrangement=Arrangement.Center, horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text(if (lyricsLoading) "BUSCANDO LETRA..." else if (lyrics.isNotEmpty()) "LETRA SINCRONIZADA" else "LETRA DA MÚSICA", color=Color(0xFFB58CFF), fontSize=10.sp, fontWeight=FontWeight.Bold, letterSpacing=1.5.sp)
+                            Spacer(Modifier.height(20.dp))
+                            if (lyrics.isNotEmpty()) {
+                                Text(lyrics.getOrNull(currentLine-1)?.text.orEmpty(), color=Color(0xFF9A91A8), fontSize=15.sp, textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                                Spacer(Modifier.height(14.dp))
+                                Text(lyrics.getOrNull(currentLine)?.text ?: lyrics.first().text, color=Color.White, fontSize=22.sp, fontWeight=FontWeight.Bold, textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                                Spacer(Modifier.height(14.dp))
+                                Text(lyrics.getOrNull(currentLine+1)?.text.orEmpty(), color=Color(0xFF9A91A8), fontSize=15.sp, textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            } else {
+                                Text(if (lyricsLoading) "Aguarde um instante..." else plainLyrics.ifBlank { "Letra não encontrada." }, color=Color.White, fontSize=16.sp, textAlign=androidx.compose.ui.text.style.TextAlign.Center, maxLines=8)
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Text("Toque para ampliar", color=Color(0xFFB58CFF), fontSize=11.sp)
+                        }
+                    }
                 }
                 Column(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -859,7 +888,7 @@ class MainActivity : ComponentActivity() {
                             Text(song.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                             Text(song.artist, color = Color(0xFFAAA3B5), fontSize = 15.sp, maxLines = 1)
                         }
-                        IconButton(onClick = onLyrics) { Icon(Icons.Default.Lyrics, "Letras", tint = Color(0xFFBE9BFF)) }
+                        IconButton(onClick = { lyricsTab = true; onLyrics() }) { Icon(Icons.Default.Lyrics, "Letras", tint = Color(0xFFBE9BFF)) }
                     }
                     Slider(value = if (duration > 0) position.coerceIn(0L, duration).toFloat() else 0f, onValueChange = { onPositionChange(it.toLong()) }, onValueChangeFinished = { controller?.seekTo(position) }, valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()), colors = SliderDefaults.colors(thumbColor = Color(0xFFC4A1FF), activeTrackColor = Color(0xFF9B6CE0), inactiveTrackColor = Color(0xFF39313F)))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
