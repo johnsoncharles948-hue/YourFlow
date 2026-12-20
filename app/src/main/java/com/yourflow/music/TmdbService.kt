@@ -22,12 +22,13 @@ object TmdbService {
 
         val encoded = URLEncoder.encode(query, "UTF-8")
         val yearParam = fileYear?.let { "&year=$it" }.orEmpty()
-        val endpoint = URL("https://api.themoviedb.org/3/search/movie?api_key=${URLEncoder.encode(apiKey, "UTF-8")}&query=$encoded&include_adult=false&language=pt-BR&page=1$yearParam")
+        val endpoint = URL("https://api.themoviedb.org/3/search/movie?query=$encoded&include_adult=false&language=pt-BR&page=1$yearParam")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10000
             readTimeout = 10000
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Authorization", "Bearer $apiKey")
         }
         try {
             if (connection.responseCode !in 200..299) return null
