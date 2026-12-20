@@ -308,6 +308,7 @@ class MainActivity : ComponentActivity() {
                             Text("SUA MÚSICA. SEU RITMO.", color=Color(0xFF888394), fontSize=9.sp, fontWeight=FontWeight.SemiBold, letterSpacing=2.sp)
                         }
                         Spacer(Modifier.weight(1f))
+                        IconButton(onClick={showSleepDialog=true}) { Icon(Icons.Default.Bedtime,"Temporizador para dormir",tint=Color(0xFFC6A7FF)) }
                         Box(Modifier.size(44.dp).background(Color(0xFF211A30), RoundedCornerShape(15.dp)), contentAlignment=Alignment.Center) {
                             Icon(Icons.Default.GraphicEq, null, tint=Color(0xFFC6A7FF), modifier=Modifier.size(25.dp))
                         }
@@ -795,6 +796,16 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        if(showSleepDialog) AlertDialog(
+            onDismissRequest={showSleepDialog=false},
+            title={Text("Temporizador para dormir")},
+            text={Column {
+                Text("A reprodução será interrompida ao final. O volume diminui nos últimos 15 segundos.",color=Color.Gray,fontSize=12.sp)
+                listOf(15,30,45,60).forEach { m -> Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=sleepMinutes==m,onClick={sleepMinutes=m}); Text(m.toString()+" minutos",color=Color.White) } }
+            }},
+            confirmButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.START_SLEEP_TIMER").setPackage(packageName).putExtra("duration_ms",sleepMinutes*60000L));showSleepDialog=false}){Text("Iniciar")}},
+            dismissButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.CANCEL_SLEEP_TIMER").setPackage(packageName));showSleepDialog=false}){Text("Cancelar timer")}}
+        )
         if(showDeleteDuplicates) AlertDialog(
             onDismissRequest={showDeleteDuplicates=false;pendingDeleteIds=emptyList()},
             title={Text("Excluir arquivo?")},
