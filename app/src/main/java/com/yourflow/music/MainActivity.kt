@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
         var playlists by remember { mutableStateOf(readPlaylists()) }
         var showCreate by remember { mutableStateOf(false) }
         var playlistName by remember { mutableStateOf("") }
+        var showRenamePlaylist by remember { mutableStateOf(false) }
+        var renamePlaylistName by remember { mutableStateOf("") }
         var addSongTarget by remember { mutableStateOf<Song?>(null) }
         var selectedPlaylist by remember { mutableStateOf<String?>(null) }
         var playlistSearch by remember { mutableStateOf("") }
@@ -557,6 +559,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         IconButton(onClick={startPlaylist(openedName,ids)}) { Icon(Icons.Default.PlayArrow,"Tocar playlist",tint=Color(0xFFC6A7FF)) }
                                         IconButton(onClick={showAddSongs=true;pendingPlaylistSongs=emptySet()}) { Icon(Icons.Default.PlaylistAdd,"Adicionar músicas",tint=Color(0xFFC6A7FF)) }
+                                        IconButton(onClick={renamePlaylistName=openedName;showRenamePlaylist=true}) { Icon(Icons.Default.Edit,"Renomear playlist",tint=Color(0xFFC6A7FF)) }
                                     }
                                     Spacer(Modifier.height(10.dp))
                                     if(tracks.isNotEmpty()) {
@@ -714,6 +717,27 @@ class MainActivity : ComponentActivity() {
             val n=playlistName.trim(); if(n.isNotEmpty() && !playlists.containsKey(n)) { playlists=playlists+(n to emptyList()); savePlaylists(playlists) }
             playlistName="";showCreate=false
         }){Text("Criar")}},dismissButton={TextButton(onClick={showCreate=false}){Text("Cancelar")}})
+        if(showRenamePlaylist && selectedPlaylist != null) AlertDialog(
+            onDismissRequest={showRenamePlaylist=false},
+            title={Text("Renomear playlist")},
+            text={OutlinedTextField(value=renamePlaylistName,onValueChange={renamePlaylistName=it},label={Text("Novo nome")},singleLine=true)},
+            confirmButton={TextButton(onClick={
+                val oldName=selectedPlaylist!!
+                val newName=renamePlaylistName.trim()
+                if(newName.isNotEmpty() && (newName==oldName || !playlists.containsKey(newName))) {
+                    if(newName!=oldName) {
+                        val updated=playlists.toMutableMap()
+                        val contents=updated.remove(oldName).orEmpty()
+                        updated[newName]=contents
+                        playlists=updated
+                        savePlaylists(updated)
+                        selectedPlaylist=newName
+                    }
+                    showRenamePlaylist=false
+                }
+            }){Text("Salvar")}},
+            dismissButton={TextButton(onClick={showRenamePlaylist=false}){Text("Cancelar")}}
+        )
         addSongTarget?.let { song ->
             AlertDialog(onDismissRequest={addSongTarget=null},title={Text("Adicionar à playlist")},text={
                 if(playlists.isEmpty()) Text("Crie uma playlist primeiro.") else Column { playlists.keys.forEach { name ->
