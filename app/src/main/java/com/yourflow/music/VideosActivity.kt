@@ -74,23 +74,21 @@ class VideosActivity : ComponentActivity() {
         var selectedVideo by remember { mutableStateOf<LocalVideo?>(null) }
         var query by remember { mutableStateOf("") }
         var permissionGranted by remember { mutableStateOf(false) }
-        var loading by remember { mutableStateOf(false) }
+        var loading by remember { mutableStateOf(true) }
+        var refreshVersion by remember { mutableIntStateOf(0) }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             permissionGranted = granted
         }
 
-        fun refreshVideos() {
-            loading = true
-        }
-
         LaunchedEffect(Unit) {
             permissionGranted = ContextCompat.checkSelfPermission(this@VideosActivity, permission) == PackageManager.PERMISSION_GRANTED
         }
-        LaunchedEffect(permissionGranted) {
+        LaunchedEffect(permissionGranted, refreshVersion) {
             if (permissionGranted) {
                 loading = true
-                videos = withContext(Dispatchers.IO) { loadLocalVideos() }
+                videos = try { withContext(Dispatchers.IO) { loadLocalVideos() } } finally { loading = false }
+            } else {
                 loading = false
             }
         }
@@ -186,7 +184,7 @@ class VideosActivity : ComponentActivity() {
                                     Text("Nenhum vídeo encontrado", color = Color.White, fontWeight = FontWeight.SemiBold)
                                     Text("Os vídeos do seu celular aparecerão aqui.", color = Color.Gray, fontSize = 12.sp)
                                     Spacer(Modifier.height(12.dp))
-                                    OutlinedButton(onClick = { refreshVideos(); }) { Text("Atualizar biblioteca") }
+                                    OutlinedButton(onClick = { refreshVersion++ }) { Text("Atualizar biblioteca") }
                                 }
                             }
                         } else if (visibleVideos.isEmpty()) {
