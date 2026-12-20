@@ -356,6 +356,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    Spacer(Modifier.height(14.dp))
+                    }
                     selected?.let { song ->
                         Row(Modifier.fillMaxWidth().clickable { showNowPlaying = true }.background(Brush.linearGradient(listOf(Color(0xFF34264A),Color(0xFF191720),Color(0xFF121119))),RoundedCornerShape(20.dp)).padding(horizontal=11.dp, vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
                             Artwork(song, Modifier.size(48.dp), 12)
@@ -369,8 +371,6 @@ class MainActivity : ComponentActivity() {
                             IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
                             IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
                         }
-                    }
-                    Spacer(Modifier.height(14.dp))
                     }
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=18.dp, vertical=8.dp)
                         .background(Color(0xFF121119),RoundedCornerShape(18.dp)).padding(vertical=11.dp),
