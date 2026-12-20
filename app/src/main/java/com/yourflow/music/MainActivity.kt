@@ -324,6 +324,7 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.weight(1f))
                         IconButton(onClick={showSleepDialog=true}) { Icon(Icons.Default.Bedtime,"Temporizador para dormir",tint=Color(0xFFC6A7FF)) }
                         IconButton(onClick={tab="Limpeza"}) { Icon(Icons.Default.DeleteOutline,"Limpeza da biblioteca",tint=Color(0xFFC6A7FF)) }
+                        IconButton(onClick={startActivity(Intent(this@MainActivity, VideosActivity::class.java))}) { Icon(Icons.Default.VideoLibrary,"Abrir vídeos",tint=Color(0xFFC6A7FF)) }
                         Box(Modifier.size(44.dp).background(Color(0xFF211A30), RoundedCornerShape(15.dp)), contentAlignment=Alignment.Center) {
                             Icon(Icons.Default.GraphicEq, null, tint=Color(0xFFC6A7FF), modifier=Modifier.size(25.dp))
                         }
