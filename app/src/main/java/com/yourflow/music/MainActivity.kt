@@ -881,6 +881,27 @@ class MainActivity : ComponentActivity() {
     }
     }
 
+    private suspend fun fetchLyrics(song: Song, durationMs: Long): JSONObject? = withContext(Dispatchers.IO) {
+        val query = buildString {
+            append("track_name=").append(URLEncoder.encode(song.title, "UTF-8"))
+            append("&artist_name=").append(URLEncoder.encode(song.artist, "UTF-8"))
+            if (song.album.isNotBlank() && song.album != "Álbum desconhecido") append("&album_name=").append(URLEncoder.encode(song.album, "UTF-8"))
+            val seconds = durationMs / 1000L
+            if (seconds in 1L..3600L) append("&duration=").append(seconds)
+        }
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL("https://lrclib.net/api/get?$query").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 7000
+                readTimeout = 7000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "YourFlow/1.0 (Android music player)")
+            }
+            if (connection.responseCode == HttpURLConnection.HTTP_OK) JSONObject(connection.inputStream.bufferedReader().use { it.readText() }) else null
+        } catch (_: Exception) { null } finally { connection?.disconnect() }
+    }
+
     private fun formatTime(ms:Long):String { val total=(ms/1000).coerceAtLeast(0); return "%d:%02d".format(total/60,total%60) }
     private fun playSong(song: Song, librarySongs: List<Song>) {
         val c = controller ?: return
