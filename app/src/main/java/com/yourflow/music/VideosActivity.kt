@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,6 +46,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,7 +58,9 @@ private data class LocalVideo(
     val uri: android.net.Uri,
     val duration: Long,
     val path: String,
-    val category: String
+    val category: String,
+    val displayTitle: String = title,
+    val posterUrl: String? = null
 )
 
 class VideosActivity : ComponentActivity() {
@@ -77,6 +81,9 @@ class VideosActivity : ComponentActivity() {
         var permissionGranted by remember { mutableStateOf(false) }
         var loading by remember { mutableStateOf(true) }
         var refreshVersion by remember { mutableIntStateOf(0) }
+        var tmdbApiKey by remember { mutableStateOf(context.getSharedPreferences("yourflow_video_settings", MODE_PRIVATE).getString("tmdb_api_key", "").orEmpty()) }
+        var showTmdbSettings by remember { mutableStateOf(false) }
+        var tmdbKeyInput by remember { mutableStateOf(tmdbApiKey) }
         BackHandler(enabled = selectedVideo != null) { selectedVideo = null }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -86,10 +93,15 @@ class VideosActivity : ComponentActivity() {
         LaunchedEffect(Unit) {
             permissionGranted = ContextCompat.checkSelfPermission(this@VideosActivity, permission) == PackageManager.PERMISSION_GRANTED
         }
-        LaunchedEffect(permissionGranted, refreshVersion) {
+        LaunchedEffect(permissionGranted, refreshVersion, tmdbApiKey) {
             if (permissionGranted) {
                 loading = true
-                videos = try { withContext(Dispatchers.IO) { loadLocalVideos() } } finally { loading = false }
+                videos = try {
+                    withContext(Dispatchers.IO) {
+                        val local = loadLocalVideos()
+                        if (tmdbApiKey.isBlank()) local else enrichMoviesWithTmdb(local, tmdbApiKey, context)
+                    }
+                } finally { loading = false }
             } else {
                 loading = false
             }
@@ -102,6 +114,7 @@ class VideosActivity : ComponentActivity() {
                 "Animes" -> videos.filter { it.category == "Animes" }
                 "Meus vídeos" -> videos.filter { it.category == "Meus vídeos" }
                 "Não identificados" -> videos.filter { it.category == "Não identificados" }
+                "Início" -> videos.filter { it.category == "Filmes" }
                 else -> videos
             }
             byCategory.filter { it.title.contains(query, true) }.sortedBy { it.title.lowercase(Locale.ROOT) }
@@ -127,7 +140,9 @@ class VideosActivity : ComponentActivity() {
                                 Text("YourFlow", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Light)
                                 Text("SUA CENTRAL DE VÍDEOS", color = Color(0xFF9EA4B5), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                             }
-                            Icon(Icons.Default.VideoLibrary, null, tint = Color(0xFFB7C8F5), modifier = Modifier.size(27.dp))
+                            IconButton(onClick = { tmdbKeyInput = tmdbApiKey; showTmdbSettings = true }) {
+                                Icon(Icons.Default.Settings, "Configurar identificação de filmes", tint = Color(0xFFB7C8F5), modifier = Modifier.size(25.dp))
+                            }
                         }
                         Spacer(Modifier.height(18.dp))
                         Row(
@@ -191,7 +206,7 @@ class VideosActivity : ComponentActivity() {
                             }
                         } else if (visibleVideos.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("Nenhum vídeo nesta categoria.", color = Color.Gray)
+                                Text(if (selectedCategory == "Início") "Nenhum filme identificado ainda. Seus vídeos pessoais ficam em Meus vídeos." else "Nenhum vídeo nesta categoria.", color = Color.Gray)
                             }
                         } else {
                             Text(
@@ -210,7 +225,9 @@ class VideosActivity : ComponentActivity() {
                                 items(visibleVideos, key = { it.id }) { video ->
                                     Column(Modifier.clickable { selectedVideo = video }) {
                                         Box {
-                                            VideoThumbnail(video, Modifier.fillMaxWidth().aspectRatio(0.72f))
+                                            if (video.posterUrl != null) {
+                                                AsyncImage(model = video.posterUrl, contentDescription = video.displayTitle, modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(13.dp)), contentScale = ContentScale.Crop)
+                                            } else VideoThumbnail(video, Modifier.fillMaxWidth().aspectRatio(0.72f))
                                             Box(
                                                 Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp)
                                                     .background(Color(0xCC11141D), RoundedCornerShape(50)),
@@ -224,13 +241,37 @@ class VideosActivity : ComponentActivity() {
                                             )
                                         }
                                         Spacer(Modifier.height(7.dp))
-                                        Text(video.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                        Text(video.displayTitle, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                                         Text(video.category, color = Color(0xFF929AAA), fontSize = 10.sp, maxLines = 1)
                                     }
                                 }
                             }
                         }
                     }
+                }
+            }
+                if (showTmdbSettings) {
+                    AlertDialog(
+                        onDismissRequest = { showTmdbSettings = false },
+                        title = { Text("Identificação automática de filmes") },
+                        text = {
+                            Column {
+                                Text("Cole sua chave de API do TMDB. Ela será salva somente neste aparelho. A identificação altera apenas o título e a capa exibidos no YourFlow; o arquivo original não será renomeado.")
+                                Spacer(Modifier.height(12.dp))
+                                OutlinedTextField(value = tmdbKeyInput, onValueChange = { tmdbKeyInput = it }, label = { Text("Chave de API do TMDB") }, singleLine = true)
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val input = tmdbKeyInput.trim()
+                                context.getSharedPreferences("yourflow_video_settings", MODE_PRIVATE).edit().putString("tmdb_api_key", input).apply()
+                                tmdbApiKey = input
+                                showTmdbSettings = false
+                                refreshVersion++
+                            }) { Text("Salvar") }
+                        },
+                        dismissButton = { TextButton(onClick = { showTmdbSettings = false }) { Text("Cancelar") } }
+                    )
                 }
             }
         }
@@ -276,7 +317,26 @@ class VideosActivity : ComponentActivity() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Voltar", tint = Color.White) }
-                Text(video.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(video.displayTitle, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+
+    private fun enrichMoviesWithTmdb(localVideos: List<LocalVideo>, apiKey: String, context: android.content.Context): List<LocalVideo> {
+        val prefs = context.getSharedPreferences("yourflow_tmdb_cache", MODE_PRIVATE)
+        return localVideos.map { video ->
+            if (video.category != "Filmes") return@map video
+            val cacheKey = "movie_${video.id}_${apiKey.hashCode()}"
+            val cachedTitle = prefs.getString("${cacheKey}_title", null)
+            val cachedPoster = prefs.getString("${cacheKey}_poster", null)
+            if (cachedTitle != null) {
+                video.copy(displayTitle = cachedTitle, posterUrl = cachedPoster)
+            } else {
+                val match = runCatching { TmdbService.findMovie(apiKey, video.title) }.getOrNull()
+                if (match != null) {
+                    prefs.edit().putString("${cacheKey}_title", match.title).putString("${cacheKey}_poster", match.posterUrl).apply()
+                    video.copy(displayTitle = match.title, posterUrl = match.posterUrl)
+                } else video
             }
         }
     }
