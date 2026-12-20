@@ -795,6 +795,20 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        if(showDeleteDuplicates) AlertDialog(
+            onDismissRequest={showDeleteDuplicates=false;pendingDeleteIds=emptyList()},
+            title={Text("Excluir arquivo?")},
+            text={Text("O Android solicitará confirmação para excluir este arquivo.")},
+            confirmButton={TextButton(onClick={
+                val uris=songs.filter { it.id in pendingDeleteIds }.map { it.uri }
+                showDeleteDuplicates=false;pendingDeleteIds=emptyList()
+                if(Build.VERSION.SDK_INT>=30 && uris.isNotEmpty()) runCatching {
+                    val request=MediaStore.createDeleteRequest(contentResolver,uris)
+                    deleteRequestLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build())
+                } else { uris.forEach { runCatching { contentResolver.delete(it,null,null) } }; songs=loadSongs(selectedFolders.keys) }
+            }){Text("Continuar")}},
+            dismissButton={TextButton(onClick={showDeleteDuplicates=false;pendingDeleteIds=emptyList()}){Text("Cancelar")}}
+        )
         if(showCreate) AlertDialog(onDismissRequest={showCreate=false},title={Text("Nova playlist")},text={OutlinedTextField(value=playlistName,onValueChange={playlistName=it},label={Text("Nome da playlist")},singleLine=true)},confirmButton={TextButton(onClick={
             val n=playlistName.trim(); if(n.isNotEmpty() && !playlists.containsKey(n)) { playlists=playlists+(n to emptyList()); savePlaylists(playlists) }
             playlistName="";showCreate=false
