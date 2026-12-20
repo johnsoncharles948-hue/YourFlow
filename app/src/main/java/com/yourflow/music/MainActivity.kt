@@ -119,6 +119,13 @@ class MainActivity : ComponentActivity() {
         var showAddSongs by remember { mutableStateOf(false) }
         var pendingPlaylistSongs by remember { mutableStateOf(setOf<Long>()) }
         var playCounts by remember { mutableStateOf(readPlayCounts()) }
+        var favorites by remember { mutableStateOf(readFavorites()) }
+        var listeningEvents by remember { mutableStateOf(readListeningEvents()) }
+        var showSleepDialog by remember { mutableStateOf(false) }
+        var sleepMinutes by remember { mutableIntStateOf(30) }
+        var showDeleteDuplicates by remember { mutableStateOf(false) }
+        var pendingDeleteIds by remember { mutableStateOf(emptyList<Long>()) }
+        val duplicateGroups = remember(songs) { songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 } }
         var showLyrics by remember { mutableStateOf(false) }
         var lyricText by remember { mutableStateOf("Buscando letra automaticamente...") }
         var lyricsLoading by remember { mutableStateOf(false) }
