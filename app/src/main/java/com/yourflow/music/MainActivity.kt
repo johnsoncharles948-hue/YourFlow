@@ -376,6 +376,49 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         when(tab) {
+                            "Favoritos" -> {
+                                val favoriteSongs=songs.filter { it.id in favorites }
+                                Text("Minhas favoritas",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
+                                Text(favoriteSongs.size.toString()+" músicas salvas",color=Color.Gray)
+                                favoriteSongs.forEach { song ->
+                                    Row(Modifier.fillMaxWidth().padding(6.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Artwork(song,Modifier.size(46.dp),10)
+                                        Column(Modifier.weight(1f).clickable { startSong(song) }.padding(start=10.dp)) { Text(song.title,color=Color.White); Text(song.artist,color=Color.Gray,fontSize=11.sp) }
+                                        IconButton(onClick={favorites=favorites-song.id;saveFavorites(favorites)}) { Icon(Icons.Default.Favorite,"Desfavoritar",tint=Color(0xFFE58AA7)) }
+                                    }
+                                }
+                            }
+                            "Meu YourFlow" -> {
+                                val now=System.currentTimeMillis()
+                                val monthly=listeningEvents.filter { isSameMonth(it.timestamp,now) }
+                                val yearly=listeningEvents.filter { isSameYear(it.timestamp,now) }
+                                Text("Meu YourFlow",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
+                                Text("Músicas: "+songs.size+" • Artistas: "+artistGroups.size+" • Álbuns: "+songs.map { it.albumId }.distinct().size,color=Color.White)
+                                Text("Reproduções: "+playCounts.values.sum(),color=Color.White)
+                                Text("Tempo escutado: "+formatLongDuration(readTotalListeningMs()),color=Color.White)
+                                Spacer(Modifier.height(12.dp))
+                                Text("RETROSPECTIVA MENSAL",color=Color(0xFFC6A7FF),fontWeight=FontWeight.Bold)
+                                Text("Reproduções neste mês: "+monthly.size,color=Color.White)
+                                Text("RETROSPECTIVA ANUAL",color=Color(0xFFC6A7FF),fontWeight=FontWeight.Bold)
+                                Text("Reproduções neste ano: "+yearly.size,color=Color.White)
+                                Text("Os registros mensais e anuais começam nesta versão. O contador geral anterior foi preservado.",color=Color.Gray,fontSize=10.sp)
+                            }
+                            "Limpeza" -> {
+                                val duplicates=songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 }
+                                Text("Limpeza da biblioteca",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
+                                Text(duplicates.size.toString()+" grupos de possíveis duplicatas",color=Color(0xFFC6A7FF))
+                                duplicates.forEach { group ->
+                                    Column(Modifier.fillMaxWidth().padding(6.dp).background(Color(0xFF15131C),RoundedCornerShape(12.dp)).padding(10.dp)) {
+                                        group.forEach { song ->
+                                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f)) { Text(song.title,color=Color.White); Text(song.artist+" • "+song.album,color=Color.Gray,fontSize=10.sp) }
+                                                TextButton(onClick={pendingDeleteIds=listOf(song.id);showDeleteDuplicates=true}) { Text("Excluir") }
+                                            }
+                                        }
+                                    }
+                                }
+                                Text("Confira versões ao vivo, remixes e acústicas. Nada é removido automaticamente.",color=Color.Gray,fontSize=10.sp)
+                            }
                             "Músicas" -> {
                                 Text("${songs.size} faixas encontradas",color=Color.Gray,fontSize=12.sp)
                                 androidx.compose.foundation.lazy.LazyColumn(
