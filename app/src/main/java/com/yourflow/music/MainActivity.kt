@@ -815,8 +815,12 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun FullLyricsDialog(song: Song, lines: List<LyricLine>, plainText: String, currentLine: Int, loading: Boolean, position: Long, duration: Long, playing: Boolean, onClose: () -> Unit, onSeek: (Long) -> Unit, onTogglePlayback: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit) {
-        val scrollState = rememberScrollState()
-        LaunchedEffect(currentLine, lines.size) { if (lines.isNotEmpty()) scrollState.animateScrollTo((currentLine * 54).coerceAtLeast(0)) }
+        val lyricsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(currentLine, lines.size) {
+            if (lines.isNotEmpty() && !lyricsListState.isScrollInProgress) {
+                lyricsListState.animateScrollToItem(currentLine.coerceIn(0, lines.lastIndex))
+            }
+        }
         androidx.compose.ui.window.Dialog(onDismissRequest=onClose, properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
             Box(Modifier.fillMaxSize().background(Color(0xFF09080F))) {
                 Column(Modifier.fillMaxSize().padding(horizontal=22.dp, vertical=20.dp)) {
@@ -837,9 +841,23 @@ class MainActivity : ComponentActivity() {
                         Text(if (lines.isNotEmpty()) "SYNC" else "LETRA", color=Color(0xFFB58CFF), fontSize=10.sp, fontWeight=FontWeight.Bold)
                     }
                     if (lines.isNotEmpty()) {
-                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState), verticalArrangement=Arrangement.spacedBy(18.dp), horizontalAlignment=Alignment.CenterHorizontally) {
-                            lines.forEachIndexed { index, line ->
-                                Text(line.text, color=if(index==currentLine) Color.White else Color(0xFF8F879B), fontSize=if(index==currentLine) 22.sp else 17.sp, fontWeight=if(index==currentLine) FontWeight.Bold else FontWeight.Medium, textAlign=androidx.compose.ui.text.style.TextAlign.Center, modifier=Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical=5.dp))
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            state = lyricsListState,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(vertical = 56.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            items(lines.size, key = { it }) { index ->
+                                val line = lines[index]
+                                Text(
+                                    line.text,
+                                    color = if(index==currentLine) Color.White else Color(0xFF8F879B),
+                                    fontSize = if(index==currentLine) 22.sp else 17.sp,
+                                    fontWeight = if(index==currentLine) FontWeight.Bold else FontWeight.Medium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical=5.dp)
+                                )
                             }
                         }
                     } else {
