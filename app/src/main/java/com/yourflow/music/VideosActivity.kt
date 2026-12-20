@@ -82,7 +82,8 @@ class VideosActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(10, 11, 15)
         window.navigationBarColor = android.graphics.Color.rgb(10, 11, 15)
-        DLNACast.init(applicationContext)
+        // A falha ao inicializar o DLNA não pode impedir a abertura da seção Vídeo.
+        runCatching { DLNACast.init(applicationContext) }
         setContent { VideosHome(onBack = { finish() }) }
     }
 
