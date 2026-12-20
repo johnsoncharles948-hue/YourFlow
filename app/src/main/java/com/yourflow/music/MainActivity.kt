@@ -78,7 +78,7 @@ private fun primaryArtistName(rawArtist: String): String {
     val cleaned = rawArtist.trim()
     if (cleaned.isBlank()) return "Artista desconhecido"
     val primary = cleaned.split(
-        Regex("(?i)\\\\s+(?:feat(?:uring)?\\\\.?|ft\\\\.?)\\\\s+|\\\\s+with\\\\s+|\\\\s*[,;]\\\\s*")
+        Regex("(?i)\\s+(?:feat(?:uring)?\\.?|ft\\.?)\\s+|\\s+with\\s+|\\s*[,;]\\s*")
     ).firstOrNull()?.trim().orEmpty()
     return primary.ifBlank { cleaned }
 }
