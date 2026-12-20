@@ -249,7 +249,6 @@ class VideosActivity : ComponentActivity() {
                         }
                     }
                 }
-            }
                 if (showTmdbSettings) {
                     AlertDialog(
                         onDismissRequest = { showTmdbSettings = false },
@@ -283,10 +282,10 @@ class VideosActivity : ComponentActivity() {
         LaunchedEffect(video.id) {
             bitmap = withContext(Dispatchers.IO) {
                 runCatching {
-                    if (Build.VERSION.SDK_INT >= 29) contentResolver.loadThumbnail(video.uri, android.util.Size(480, 640), null)
+                    if (Build.VERSION.SDK_INT >= 29) this@VideosActivity.contentResolver.loadThumbnail(video.uri, android.util.Size(480, 640), null)
                     else {
                         @Suppress("DEPRECATION")
-                        MediaStore.Video.Thumbnails.getThumbnail(contentResolver, video.id, MediaStore.Video.Thumbnails.MINI_KIND, null)
+                        MediaStore.Video.Thumbnails.getThumbnail(this@VideosActivity.contentResolver, video.id, MediaStore.Video.Thumbnails.MINI_KIND, null)
                     }
                 }.getOrNull()
             }
@@ -323,7 +322,7 @@ class VideosActivity : ComponentActivity() {
     }
 
     private fun enrichMoviesWithTmdb(localVideos: List<LocalVideo>, apiKey: String, context: android.content.Context): List<LocalVideo> {
-        val prefs = context.getSharedPreferences("yourflow_tmdb_cache", MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("yourflow_tmdb_cache", android.content.Context.MODE_PRIVATE)
         return localVideos.map { video ->
             if (video.category != "Filmes") return@map video
             val cacheKey = "movie_${video.id}_${apiKey.hashCode()}"
@@ -350,7 +349,7 @@ class VideosActivity : ComponentActivity() {
         )
         projection += if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA
         val result = mutableListOf<LocalVideo>()
-        contentResolver.query(collection, projection.toTypedArray(), null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { cursor ->
+        this@VideosActivity.contentResolver.query(collection, projection.toTypedArray(), null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
