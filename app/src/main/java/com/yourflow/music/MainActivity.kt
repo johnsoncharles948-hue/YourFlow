@@ -1,0 +1,258 @@
+package com.yourflow.music
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.ContentUris
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private const val PREFS = "yourflow_data"
+data class Song(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri)
+data class LyricLine(val timeMs: Long, val text: String)
+
+class MainActivity : ComponentActivity() {
+    private var controller: MediaController? = null
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val token = SessionToken(this, ComponentName(this, MusicService::class.java))
+        val future = MediaController.Builder(this, token).buildAsync()
+        future.addListener({ runCatching { controller = future.get() } }, MoreExecutors.directExecutor())
+        setContent { YourFlowApp() }
+    }
+    override fun onDestroy() { controller?.release(); controller = null; super.onDestroy() }
+
+    @Composable
+    private fun YourFlowApp() {
+        var songs by remember { mutableStateOf(emptyList<Song>()) }
+        var selected by remember { mutableStateOf<Song?>(null) }
+        var tab by remember { mutableStateOf("Músicas") }
+        var hasPermission by remember { mutableStateOf(false) }
+        var playlists by remember { mutableStateOf(readPlaylists()) }
+        var showCreate by remember { mutableStateOf(false) }
+        var playlistName by remember { mutableStateOf("") }
+        var addSongTarget by remember { mutableStateOf<Song?>(null) }
+        var showLyrics by remember { mutableStateOf(false) }
+        var lyricText by remember { mutableStateOf("Importe um arquivo .LRC para exibir as letras sincronizadas.") }
+        var lyricLines by remember { mutableStateOf(emptyList<LyricLine>()) }
+        var currentLyric by remember { mutableStateOf(0) }
+        var position by remember { mutableLongStateOf(0L) }
+        var showEq by remember { mutableStateOf(false) }
+        var eqBands by remember { mutableStateOf(listOf(0,0,0,0,0)) }
+        var playing by remember { mutableStateOf(false) }
+        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+        val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            hasPermission = granted
+            if (granted) songs = loadSongs()
+        }
+        val lrcLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) {
+                val raw = runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: "" }.getOrDefault("")
+                lyricLines = parseLrc(raw); lyricText = if (lyricLines.isEmpty()) raw else ""; showLyrics = true
+            }
+        }
+        LaunchedEffect(Unit) {
+            hasPermission = ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED
+            if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs() }
+        }
+        LaunchedEffect(selected, playing) {
+            while (selected != null) {
+                val c = controller
+                if (c != null) {
+                    position = c.currentPosition.coerceAtLeast(0L); playing = c.isPlaying
+                    val index = lyricLines.indexOfLast { it.timeMs <= position }; if (index >= 0) currentLyric = index
+                }
+                delay(400)
+            }
+        }
+        MaterialTheme(colorScheme = darkColorScheme(primary=Color(0xFFB58CFF), secondary=Color(0xFF9D70F5), background=Color(0xFF08080D), surface=Color(0xFF15151E))) {
+            Surface(Modifier.fillMaxSize(), color=Color(0xFF08080D)) {
+                Column(Modifier.fillMaxSize().padding(horizontal=18.dp)) {
+                    Spacer(Modifier.height(28.dp))
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Your", color=Color.White, fontSize=29.sp, fontWeight=FontWeight.Light)
+                        Text("Flow", color=Color(0xFFB58CFF), fontSize=29.sp, fontWeight=FontWeight.Bold)
+                        Spacer(Modifier.weight(1f)); Icon(Icons.Default.GraphicEq, null, tint=Color(0xFFB58CFF), modifier=Modifier.size(28.dp))
+                    }
+                    Text("Sua música. Seu ritmo.", color=Color.Gray, fontSize=13.sp); Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        listOf("Músicas","Pastas","Playlists").forEach { FilterChip(selected=tab==it, onClick={tab=it}, label={Text(it)}) }
+                    }
+                    if (!hasPermission) {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.Center) {
+                            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.LibraryMusic,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(54.dp))
+                                Text("Sua biblioteca musical",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.SemiBold)
+                                Text("Permita acesso aos arquivos de áudio.",color=Color.Gray); Spacer(Modifier.height(12.dp))
+                                Button(onClick={permissionLauncher.launch(permission)}) { Text("Permitir acesso") }
+                            }
+                        }
+                    } else {
+                        when(tab) {
+                            "Músicas" -> {
+                                Text("${songs.size} faixas encontradas",color=Color.Gray,fontSize=12.sp)
+                                LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(vertical=8.dp)) {
+                                    items(songs) { song ->
+                                        Row(Modifier.fillMaxWidth().padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+                                            Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Color(0xFF51357D),Color(0xFF191923))),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.MusicNote,null,tint=Color(0xFFD8C3FF)) }
+                                            Column(Modifier.weight(1f).clickable { playSong(song); selected=song; playing=true }.padding(start=11.dp)) {
+                                                Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.Medium); Text(song.artist,color=Color.Gray,fontSize=12.sp,maxLines=1)
+                                            }
+                                            IconButton(onClick={addSongTarget=song}) { Icon(Icons.Default.PlaylistAdd,"Adicionar à playlist",tint=Color(0xFFB58CFF)) }
+                                            IconButton(onClick={playSong(song);selected=song;playing=true}) { Icon(Icons.Default.PlayArrow,"Tocar",tint=Color.White) }
+                                        }
+                                    }
+                                }
+                            }
+                            "Pastas" -> {
+                                val folders=songs.groupBy { it.uri.lastPathSegment?.substringBeforeLast('/') ?: "Armazenamento" }
+                                LazyColumn(Modifier.weight(1f)) {
+                                    items(folders.entries.toList()) { entry ->
+                                        ListItem(headlineContent={Text(entry.key,color=Color.White,maxLines=1)},supportingContent={Text("${entry.value.size} faixas",color=Color.Gray)},leadingContent={Icon(Icons.Default.Folder,null,tint=Color(0xFFB58CFF))},colors=ListItemDefaults.colors(containerColor=Color.Transparent))
+                                    }
+                                }
+                            }
+                            else -> {
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Text("Suas playlists",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.SemiBold); Spacer(Modifier.weight(1f))
+                                    FilledTonalIconButton(onClick={showCreate=true}) { Icon(Icons.Default.Add,"Criar playlist") }
+                                }
+                                if (playlists.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) { Text("Crie uma playlist e adicione suas faixas.",color=Color.Gray) }
+                                else LazyColumn(Modifier.weight(1f)) {
+                                    items(playlists.keys.toList()) { name ->
+                                        val ids=playlists[name].orEmpty()
+                                        ListItem(headlineContent={Text(name,color=Color.White)},supportingContent={Text("${ids.size} músicas",color=Color.Gray)},leadingContent={Icon(Icons.Default.QueueMusic,null,tint=Color(0xFFB58CFF))},
+                                            trailingContent={IconButton(onClick={playPlaylist(name,ids,songs); selected=songs.firstOrNull{it.id==ids.firstOrNull()};playing=true}){Icon(Icons.Default.PlayArrow,"Tocar playlist",tint=Color.White)}},
+                                            colors=ListItemDefaults.colors(containerColor=Color.Transparent))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    selected?.let { song ->
+                        Row(Modifier.fillMaxWidth().background(Color(0xFF1B1923),RoundedCornerShape(16.dp)).padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Icon(Icons.Default.Album,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(32.dp))
+                            Column(Modifier.weight(1f).padding(horizontal=8.dp)) { Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.SemiBold); Text(song.artist,color=Color.Gray,fontSize=11.sp) }
+                            IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
+                            IconButton(onClick={showEq=true}) { Icon(Icons.Default.Equalizer,"Equalizador",tint=Color(0xFFB58CFF)) }
+                            IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().padding(bottom=10.dp),horizontalArrangement=Arrangement.SpaceAround) {
+                        NavIcon(Icons.Default.LibraryMusic,"Músicas"){tab="Músicas"}; NavIcon(Icons.Default.Folder,"Pastas"){tab="Pastas"}
+                        NavIcon(Icons.Default.QueueMusic,"Playlists"){tab="Playlists"}; NavIcon(Icons.Default.Equalizer,"Equalizador"){showEq=true}
+                    }
+                }
+            }
+        }
+        if(showCreate) AlertDialog(onDismissRequest={showCreate=false},title={Text("Nova playlist")},text={OutlinedTextField(value=playlistName,onValueChange={playlistName=it},label={Text("Nome da playlist")},singleLine=true)},confirmButton={TextButton(onClick={
+            val n=playlistName.trim(); if(n.isNotEmpty() && !playlists.containsKey(n)) { playlists=playlists+(n to emptyList()); savePlaylists(playlists) }
+            playlistName="";showCreate=false
+        }){Text("Criar")}},dismissButton={TextButton(onClick={showCreate=false}){Text("Cancelar")}})
+        addSongTarget?.let { song ->
+            AlertDialog(onDismissRequest={addSongTarget=null},title={Text("Adicionar à playlist")},text={
+                if(playlists.isEmpty()) Text("Crie uma playlist primeiro.") else Column { playlists.keys.forEach { name ->
+                    TextButton(onClick={val updated=playlists.toMutableMap();updated[name]=(updated[name].orEmpty()+song.id).distinct();playlists=updated;savePlaylists(playlists);addSongTarget=null}) { Text(name) }
+                } }
+            },confirmButton={TextButton(onClick={addSongTarget=null}){Text("Fechar")}})
+        }
+        if(showEq) AlertDialog(onDismissRequest={showEq=false},title={Text("Equalizador")},text={
+            Column {
+                Text("Ajuste as bandas de frequência do áudio.",fontSize=12.sp,color=Color.Gray)
+                listOf("60 Hz","230 Hz","910 Hz","3,6 kHz","14 kHz").forEachIndexed { i,label ->
+                    Text(label,color=Color.White,fontSize=12.sp)
+                    Slider(value=eqBands[i].toFloat(),onValueChange={v->val new=eqBands.toMutableList();new[i]=v.toInt();eqBands=new;sendEq(i,new[i])},valueRange=-1500f..1500f)
+                }
+            }
+        },confirmButton={TextButton(onClick={showEq=false}){Text("Concluir")}})
+        if(showLyrics) AlertDialog(onDismissRequest={showLyrics=false},title={Text("Letra")},text={
+            if(lyricLines.isNotEmpty()) Column {
+                Text("Linha ${currentLyric+1} de ${lyricLines.size}",color=Color.Gray,fontSize=11.sp)
+                Text(lyricLines.getOrNull(currentLyric)?.text ?: lyricLines.first().text,color=Color(0xFFB58CFF),fontWeight=FontWeight.Bold)
+                Spacer(Modifier.height(8.dp)); Text(lyricLines.drop(currentLyric+1).take(4).joinToString("\n") { it.text },color=Color.White)
+            } else Text(lyricText,color=Color.White)
+        },confirmButton={TextButton(onClick={showLyrics=false}){Text("Fechar")}})
+    }
+    private fun playSong(song:Song) {
+        val c=controller ?: return
+        val metadata=MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()
+        c.setMediaItem(MediaItem.Builder().setUri(song.uri).setMediaMetadata(metadata).build()); c.prepare(); c.play()
+    }
+    private fun playPlaylist(name:String,ids:List<Long>,all:List<Song>) {
+        val c=controller ?: return
+        val queue=ids.mapNotNull { id -> all.find { it.id==id } }.map { song ->
+            MediaItem.Builder().setUri(song.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).build()).build()
+        }
+        if(queue.isNotEmpty()) { c.setMediaItems(queue);c.prepare();c.play() }
+    }
+    private fun sendEq(band:Int,level:Int) { sendBroadcast(Intent("com.yourflow.music.SET_EQ").setPackage(packageName).putExtra("band",band).putExtra("level",level)) }
+    private fun readPlaylists():Map<String,List<Long>> {
+        val raw=getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("playlist_names",emptySet()).orEmpty()
+        return raw.associateWith { name -> getSharedPreferences(PREFS,MODE_PRIVATE).getStringSet("playlist_$name",emptySet()).orEmpty().mapNotNull { it.toLongOrNull() } }
+    }
+    private fun savePlaylists(data:Map<String,List<Long>>) {
+        val prefs=getSharedPreferences(PREFS,MODE_PRIVATE); val editor=prefs.edit().putStringSet("playlist_names",data.keys)
+        data.forEach { (name,ids) -> editor.putStringSet("playlist_$name",ids.map { it.toString() }.toSet()) }; editor.apply()
+    }
+    private fun parseLrc(raw:String):List<LyricLine> {
+        val regex=Regex("""\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?](.*)""")
+        return raw.lineSequence().mapNotNull { line ->
+            val m=regex.matchEntire(line.trim()) ?: return@mapNotNull null
+            val min=m.groupValues[1].toLong(); val sec=m.groupValues[2].toLong()
+            val frac=m.groupValues[3].padEnd(3,'0').take(3).toLongOrNull() ?: 0L
+            LyricLine((min*60+sec)*1000+frac,m.groupValues[4].trim())
+        }.sortedBy { it.timeMs }.toList()
+    }
+    @Composable
+    private fun NavIcon(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,onClick:()->Unit) {
+        Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.clickable(onClick=onClick).padding(4.dp)) {
+            Icon(icon,null,tint=Color(0xFFB58CFF)); Text(label,color=Color.Gray,fontSize=10.sp)
+        }
+    }
+    private fun loadSongs():List<Song> {
+        val list=mutableListOf<Song>(); val collection=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection=arrayOf(MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST,MediaStore.Audio.Media.ALBUM)
+        contentResolver.query(collection,projection,"${MediaStore.Audio.Media.IS_MUSIC} != 0",null,"${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
+            val idCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID); val titleCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST); val albumCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            while(cursor.moveToNext()) {
+                val id=cursor.getLong(idCol)
+                list+=Song(id,cursor.getString(titleCol)?: "Sem título",cursor.getString(artistCol)?: "Artista desconhecido",cursor.getString(albumCol)?: "Álbum desconhecido",ContentUris.withAppendedId(collection,id))
+            }
+        }
+        return list
+    }
+}
