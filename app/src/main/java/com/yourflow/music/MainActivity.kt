@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -609,7 +610,7 @@ class MainActivity : ComponentActivity() {
                                                     Icon(Icons.Default.DragHandle,null,tint=if(playlistSort=="Personalizada") Color(0xFFBFA2EF) else Color(0xFF514B59),modifier=Modifier.pointerInput(song.id,playlistSort,openedName) {
                                                         if(playlistSort=="Personalizada") {
                                                             var accumulated=0f
-                                                            detectDragGestures(onDrag={change,amount->
+                                                            detectDragGesturesAfterLongPress(onDrag={change,amount->
                                                                 change.consume()
                                                                 accumulated+=amount.y
                                                                 val step=140f
