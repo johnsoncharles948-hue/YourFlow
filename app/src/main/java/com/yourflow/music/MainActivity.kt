@@ -30,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -251,11 +252,16 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     selected?.let { song ->
-                        Row(Modifier.fillMaxWidth().clickable { showNowPlaying = true }.background(Brush.linearGradient(listOf(Color(0xFF292136),Color(0xFF191720))),RoundedCornerShape(18.dp)).padding(horizontal=11.dp, vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Icon(Icons.Default.Album,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(32.dp))
-                            Column(Modifier.weight(1f).padding(horizontal=8.dp)) { Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.SemiBold); Text(song.artist,color=Color.Gray,fontSize=11.sp) }
+                        Row(Modifier.fillMaxWidth().clickable { showNowPlaying = true }.background(Brush.linearGradient(listOf(Color(0xFF34264A),Color(0xFF191720),Color(0xFF121119))),RoundedCornerShape(20.dp)).padding(horizontal=11.dp, vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Artwork(song, Modifier.size(48.dp), 12)
+                            Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
+                                Text("TOCANDO AGORA",color=Color(0xFFBFA2EF),fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)
+                                Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                                Text(song.artist,color=Color(0xFFAAA3B5),fontSize=10.sp,maxLines=1)
+                                Spacer(Modifier.height(5.dp))
+                                LinearProgressIndicator(progress={if(duration>0) (position.toFloat()/duration).coerceIn(0f,1f) else 0f},modifier=Modifier.fillMaxWidth().height(2.dp),color=Color(0xFFB58CFF),trackColor=Color(0xFF51475E))
+                            }
                             IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
-                            IconButton(onClick={showEq=true}) { Icon(Icons.Default.Equalizer,"Equalizador",tint=Color(0xFFB58CFF)) }
                             IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
                         }
                     }
@@ -307,7 +313,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (bitmap != null) {
-            Image(bitmap!!.asImageBitmap(), contentDescription = "Capa de ${song.album}", modifier = modifier, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            Image(bitmap!!.asImageBitmap(), contentDescription = "Capa de ${song.album}", modifier = modifier.clip(RoundedCornerShape(radius.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         } else {
             Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF7650A8), Color(0xFF251B35))), RoundedCornerShape(radius.dp)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Album, null, tint = Color(0xFFE0D0FF), modifier = Modifier.fillMaxSize(0.48f))
@@ -327,7 +333,7 @@ class MainActivity : ComponentActivity() {
                     }
                     IconButton(onClick = onEqualizer) { Icon(Icons.Default.Equalizer, "Equalizador", tint = Color.White) }
                 }
-                Artwork(song, Modifier.fillMaxWidth().aspectRatio(1f), 24)
+                Artwork(song, Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 4.dp), 24)
                 Column(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
