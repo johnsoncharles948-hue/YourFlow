@@ -88,7 +88,6 @@ class MainActivity : ComponentActivity() {
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             hasPermission = granted
-            if (granted) songs = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
         }
         val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) {
@@ -99,7 +98,6 @@ class MainActivity : ComponentActivity() {
                     val updated = selectedFolders + (relativePath to uri.toString())
                     selectedFolders = updated
                     saveMusicFolders(updated)
-                    if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs(updated.keys) }
                 }
             }
         }
