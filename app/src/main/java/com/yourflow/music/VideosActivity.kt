@@ -353,11 +353,23 @@ class VideosActivity : ComponentActivity() {
         var googleCastMessage by remember { mutableStateOf("") }
         var castServer by remember { mutableStateOf<LocalVideoHttpServer?>(null) }
         val castContext = remember(context) { runCatching { CastContext.getSharedInstance(context) }.getOrNull() }
-        val player = remember(video.id) { ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(video.uri))
-            prepare()
-            playWhenReady = true
-        } }
+        var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
+        val player = remember(video.id) {
+            runCatching {
+                ExoPlayer.Builder(context).build().apply {
+                    addListener(object : androidx.media3.common.Player.Listener {
+                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                            playbackError = error.message ?: "O Android não conseguiu reproduzir este arquivo."
+                        }
+                    })
+                    setMediaItem(MediaItem.fromUri(video.uri))
+                    prepare()
+                    playWhenReady = true
+                }
+            }.onFailure { error ->
+                playbackError = error.message ?: error.javaClass.simpleName
+            }.getOrNull()
+        }
         DisposableEffect(player, castContext) {
             val listener = object : SessionManagerListener<CastSession> {
                 override fun onSessionStarting(session: CastSession) {}
@@ -387,7 +399,7 @@ class VideosActivity : ComponentActivity() {
                             val remoteClient = session.remoteMediaClient
                                 ?: throw IllegalStateException("O dispositivo conectou, mas não disponibilizou um player de mídia.")
                             remoteClient.load(mediaInfo, true)
-                            player.pause()
+                            player?.pause()
                             googleCastDevice = session.castDevice?.friendlyName ?: "Google Cast"
                             googleCastMessage = "Transmitindo para ${googleCastDevice}."
                         } catch (error: Exception) {
@@ -405,7 +417,7 @@ class VideosActivity : ComponentActivity() {
                     castServer?.stop()
                     castServer = null
                     googleCastDevice = null
-                    player.play()
+                    player?.play()
                     googleCastMessage = "Transmissão Google Cast encerrada."
                 }
                 override fun onSessionResuming(session: CastSession, sessionId: String) {}
@@ -420,14 +432,34 @@ class VideosActivity : ComponentActivity() {
                 castContext?.sessionManager?.removeSessionManagerListener(listener, CastSession::class.java)
                 castServer?.stop()
                 castServer = null
-                player.release()
+                runCatching { player?.release() }
             }
         }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            AndroidView(
-                factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
-                modifier = Modifier.fillMaxSize()
-            )
+            if (player != null) {
+                AndroidView(
+                    factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Column(
+                    Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Não foi possível iniciar o reprodutor", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(playbackError ?: "O player não foi inicializado.", color = Color.LightGray, fontSize = 12.sp)
+                    TextButton(onClick = onBack) { Text("Voltar à biblioteca") }
+                }
+            }
+            if (playbackError != null && player != null) {
+                Text(
+                    "Erro ao reproduzir: $playbackError",
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color(0xDD171922)).padding(12.dp),
+                    color = Color.White,
+                    fontSize = 12.sp
+                )
+            }
             Row(
                 Modifier.align(Alignment.TopStart).fillMaxWidth()
                     .background(Color(0x66000000)).padding(8.dp),
@@ -539,7 +571,7 @@ class VideosActivity : ComponentActivity() {
                                                 throw IllegalStateException("O Android não forneceu um caminho de arquivo acessível para este vídeo.")
                                             }
                                             DLNACast.castLocalFile(path, device, video.displayTitle)
-                                            player.pause()
+                                            player?.pause()
                                             castingDevice = device
                                             showCastDialog = false
                                         } catch (error: Exception) {
