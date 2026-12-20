@@ -9,19 +9,7 @@
     <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="YourFlow" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-        </activity>
-        <receiver android:name=".YourFlowWidgetProvider" android:exported="false">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.yourflow.music.WIDGET_REFRESH" />
-                <action android:name="com.yourflow.music.WIDGET_PREVIOUS" />
-                <action android:name="com.yourflow.music.WIDGET_PLAY_PAUSE" />
-                <action android:name="com.yourflow.music.WIDGET_NEXT" />
-                <action android:name="com.yourflow.music.WIDGET_FAVORITE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/yourflow_widget_info" />
-        </receiver>
-        <service android:name=".MusicService" android:foregroundServiceType="mediaPlayback" android:exported="true">
+        </activity><service android:name=".MusicService" android:foregroundServiceType="mediaPlayback" android:exported="true">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
     </application>
