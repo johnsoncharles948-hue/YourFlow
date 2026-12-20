@@ -129,7 +129,6 @@ class MainActivity : ComponentActivity() {
         var sleepMinutes by remember { mutableIntStateOf(30) }
         var showDeleteDuplicates by remember { mutableStateOf(false) }
         var pendingDeleteIds by remember { mutableStateOf(emptyList<Long>()) }
-        val deleteRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result -> if (result.resultCode == android.app.Activity.RESULT_OK) songs = loadSongs(selectedFolders.keys) }
         val duplicateGroups = remember(songs) { songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 } }
         var showLyrics by remember { mutableStateOf(false) }
         var lyricText by remember { mutableStateOf("Buscando letra automaticamente...") }
@@ -145,6 +144,7 @@ class MainActivity : ComponentActivity() {
         var searchQuery by remember { mutableStateOf("") }
         val filteredSongs = remember(songs, searchQuery) { songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) } }
         var selectedFolders by remember { mutableStateOf(readMusicFolders()) }
+        val deleteRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result -> if (result.resultCode == android.app.Activity.RESULT_OK) songs = loadSongs(selectedFolders.keys) }
         var duration by remember { mutableLongStateOf(0L) }
         var shuffle by remember { mutableStateOf(false) }
         var repeatMode by remember { mutableIntStateOf(0) }
@@ -276,7 +276,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         LaunchedEffect(selected, playing) {
-            var lastHistorySave = 0L
+            var lastHistorySave = System.currentTimeMillis()
             while (selected != null) {
                 val c = controller
                 if (c != null) {
