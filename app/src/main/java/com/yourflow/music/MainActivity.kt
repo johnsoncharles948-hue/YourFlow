@@ -772,6 +772,52 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun FullLyricsDialog(song: Song, lines: List<LyricLine>, plainText: String, currentLine: Int, loading: Boolean, position: Long, duration: Long, playing: Boolean, onClose: () -> Unit, onSeek: (Long) -> Unit, onTogglePlayback: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit) {
+        val scrollState = rememberScrollState()
+        LaunchedEffect(currentLine, lines.size) { if (lines.isNotEmpty()) scrollState.animateScrollTo((currentLine * 54).coerceAtLeast(0)) }
+        androidx.compose.ui.window.Dialog(onDismissRequest=onClose, properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF09080F))) {
+                Column(Modifier.fillMaxSize().padding(horizontal=22.dp, vertical=20.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        IconButton(onClick=onClose) { Icon(Icons.Default.ArrowBack, "Voltar ao player", tint=Color.White) }
+                        Column(Modifier.weight(1f), horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text("LETRA DA MÚSICA", color=Color.White, fontWeight=FontWeight.Bold, fontSize=14.sp)
+                            Text(song.title, color=Color(0xFFB58CFF), fontSize=11.sp, maxLines=1)
+                        }
+                        Spacer(Modifier.width(48.dp))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical=12.dp), verticalAlignment=Alignment.CenterVertically) {
+                        Artwork(song, Modifier.size(58.dp), 12)
+                        Column(Modifier.weight(1f).padding(start=12.dp)) {
+                            Text(song.title, color=Color.White, fontWeight=FontWeight.Bold, maxLines=1)
+                            Text(song.artist, color=Color.Gray, fontSize=12.sp, maxLines=1)
+                        }
+                        Text(if (lines.isNotEmpty()) "SYNC" else "LETRA", color=Color(0xFFB58CFF), fontSize=10.sp, fontWeight=FontWeight.Bold)
+                    }
+                    if (lines.isNotEmpty()) {
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState), verticalArrangement=Arrangement.spacedBy(18.dp), horizontalAlignment=Alignment.CenterHorizontally) {
+                            lines.forEachIndexed { index, line ->
+                                Text(line.text, color=if(index==currentLine) Color.White else Color(0xFF8F879B), fontSize=if(index==currentLine) 22.sp else 17.sp, fontWeight=if(index==currentLine) FontWeight.Bold else FontWeight.Medium, textAlign=androidx.compose.ui.text.style.TextAlign.Center, modifier=Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical=5.dp))
+                            }
+                        }
+                    } else {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.Center) {
+                            Text(if(loading) "Buscando letra na internet..." else plainText.ifBlank { "Letra não encontrada. Confira sua conexão e tente novamente mais tarde." }, color=Color.White, fontSize=17.sp, textAlign=androidx.compose.ui.text.style.TextAlign.Center, modifier=Modifier.verticalScroll(rememberScrollState()))
+                        }
+                    }
+                    if (lines.isNotEmpty()) Text("Toque em um verso para ir até ele", color=Color.Gray, fontSize=10.sp, modifier=Modifier.align(Alignment.CenterHorizontally).padding(top=5.dp))
+                    Slider(value=if(duration>0) position.coerceIn(0L,duration).toFloat() else 0f, onValueChange={onSeek(it.toLong())}, valueRange=0f..duration.coerceAtLeast(1L).toFloat())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceEvenly, verticalAlignment=Alignment.CenterVertically) {
+                        IconButton(onClick=onPrevious) { Icon(Icons.Default.SkipPrevious, "Anterior", tint=Color.White) }
+                        FilledIconButton(onClick=onTogglePlayback, colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFF8C52D8))) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play/Pause", tint=Color.White) }
+                        IconButton(onClick=onNext) { Icon(Icons.Default.SkipNext, "Próxima", tint=Color.White) }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun Artwork(song: Song, modifier: Modifier = Modifier, radius: Int = 16) {
         val bitmap by produceState<Bitmap?>(initialValue = artworkCache.get(song.albumId), song.id, song.albumId) {
             if (value == null) {
