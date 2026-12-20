@@ -50,7 +50,7 @@ class LocalVideoHttpServer(
             }
         }
         val length = if (total > 0) end - start + 1 else -1L
-        val stream = FileInputStream(descriptor.fileDescriptor)
+        val stream = descriptor.createInputStream() as FileInputStream
         var remaining = start
         while (remaining > 0) {
             val skipped = stream.skip(remaining)
