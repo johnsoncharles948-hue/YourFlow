@@ -438,7 +438,7 @@ class VideosActivity : ComponentActivity() {
                     factory = { ctx ->
                         MediaRouteButton(ctx).apply {
                             contentDescription = "Google Cast"
-                            runCatching { CastButtonFactory.setUpMediaRouteButton(ctx, this, R.id.cast_button) }
+                            runCatching { CastButtonFactory.setUpMediaRouteButton(ctx, ContextCompat.getMainExecutor(ctx), this) }
                         }
                     },
                     modifier = Modifier.size(48.dp)
