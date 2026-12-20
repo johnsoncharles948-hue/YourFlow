@@ -238,9 +238,18 @@ class VideosActivity : ComponentActivity() {
                                 items(visibleVideos, key = { it.id }) { video ->
                                     Column(Modifier.clickable { selectedVideo = video }) {
                                         Box {
-                                            if (video.posterUrl != null) {
-                                                AsyncImage(model = video.posterUrl, contentDescription = video.displayTitle, modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(13.dp)), contentScale = ContentScale.Crop)
-                                            } else VideoThumbnail(video, Modifier.fillMaxWidth().aspectRatio(0.72f))
+                                            val posterFailed = remember(video.id, video.posterUrl) { mutableStateOf(false) }
+                                            if (video.posterUrl != null && !posterFailed.value) {
+                                                AsyncImage(
+                                                    model = video.posterUrl,
+                                                    contentDescription = video.displayTitle,
+                                                    modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(13.dp)),
+                                                    contentScale = ContentScale.Crop,
+                                                    onError = { posterFailed.value = true }
+                                                )
+                                            } else {
+                                                VideoThumbnail(video, Modifier.fillMaxWidth().aspectRatio(0.72f))
+                                            }
                                             Box(
                                                 Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp)
                                                     .background(Color(0xCC11141D), RoundedCornerShape(50)),
@@ -342,7 +351,7 @@ class VideosActivity : ComponentActivity() {
         val enriched = localVideos.map { video ->
             if (video.category == "Meus vídeos" || video.category == "Séries" || video.category == "Animes") return@map video
             checked++
-            val cacheKey = "movie_${video.id}_${apiKey.hashCode()}"
+            val cacheKey = "movie_v2_${video.id}_${apiKey.hashCode()}"
             val cachedTitle = prefs.getString("${cacheKey}_title", null)
             if (cachedTitle != null) {
                 identified++
