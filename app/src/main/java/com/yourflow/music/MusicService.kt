@@ -16,6 +16,14 @@ class MusicService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var equalizer: Equalizer? = null
     private var player: ExoPlayer? = null
+    private val widgetListener = object : androidx.media3.common.Player.Listener {
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = notifyWidget()
+        override fun onIsPlayingChanged(isPlaying: Boolean) = notifyWidget()
+        override fun onPlaybackStateChanged(playbackState: Int) = notifyWidget()
+    }
+    private fun notifyWidget() {
+        sendBroadcast(Intent("com.yourflow.music.WIDGET_REFRESH").setPackage(packageName))
+    }
     private val sleepHandler = Handler(Looper.getMainLooper())
     private var sleepEndsAt = 0L
     private val sleepTick = object : Runnable { override fun run() { val p=player ?: return; val left=sleepEndsAt-System.currentTimeMillis(); if(left<=0L){p.pause();p.volume=1f;sleepEndsAt=0L}else{p.volume=if(left<=15000L)(left/15000f).coerceIn(0f,1f) else 1f;sleepHandler.postDelayed(this,250L)} } }
@@ -34,6 +42,7 @@ class MusicService : MediaSessionService() {
         super.onCreate()
         player = ExoPlayer.Builder(this).build()
         mediaSession = MediaSession.Builder(this, player!!).build()
+        player?.addListener(widgetListener)
         runCatching { equalizer = Equalizer(0, player!!.audioSessionId).apply { enabled = true } }
         val filter = IntentFilter("com.yourflow.music.SET_EQ").apply { addAction("com.yourflow.music.START_SLEEP_TIMER"); addAction("com.yourflow.music.CANCEL_SLEEP_TIMER") }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(eqReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -45,6 +54,7 @@ class MusicService : MediaSessionService() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(eqReceiver) }
         sleepHandler.removeCallbacks(sleepTick)
+        player?.removeListener(widgetListener)
         equalizer?.release()
         equalizer = null
         mediaSession?.run {
