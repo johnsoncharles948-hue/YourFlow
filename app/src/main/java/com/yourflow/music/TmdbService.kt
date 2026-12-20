@@ -51,10 +51,10 @@ object TmdbService {
                 val adjusted = if (fileYear != null && resultYear != null) score + 0.08 else score
                 if (adjusted > bestScore) {
                     bestScore = adjusted
-                    val posterPath = item.optString("poster_path").takeIf { it.isNotBlank() && it != "null" }
+                    val posterPath = item.optString("poster_path").takeIf { it.isNotBlank() && it != "null" } ?: continue
                     best = TmdbMovieMatch(
                         title = title,
-                        posterUrl = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" }
+                        posterUrl = "https://image.tmdb.org/t/p/w500$posterPath"
                     )
                 }
             }
