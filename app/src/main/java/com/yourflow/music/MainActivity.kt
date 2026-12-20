@@ -73,7 +73,6 @@ class MainActivity : ComponentActivity() {
         var songs by remember { mutableStateOf(emptyList<Song>()) }
         var history by remember { mutableStateOf(readHistory()) }
         val continueSongs = remember(songs, history) { buildContinueListening(songs, history) }
-        val filteredSongs = remember(songs, searchQuery) { songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) } }
         val artistGroups = remember(songs) { songs.groupBy { it.artist.trim().ifBlank { "Artista desconhecido" } }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
         var selected by remember { mutableStateOf<Song?>(null) }
         var tab by remember { mutableStateOf("Músicas") }
@@ -93,6 +92,7 @@ class MainActivity : ComponentActivity() {
         var playing by remember { mutableStateOf(false) }
         var showNowPlaying by remember { mutableStateOf(false) }
         var searchQuery by remember { mutableStateOf("") }
+        val filteredSongs = remember(songs, searchQuery) { songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) } }
         var selectedFolders by remember { mutableStateOf(readMusicFolders()) }
         var duration by remember { mutableLongStateOf(0L) }
         var shuffle by remember { mutableStateOf(false) }
