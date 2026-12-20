@@ -540,7 +540,7 @@ class VideosActivity : ComponentActivity() {
                                             var path = video.filePath
                                             if (path.isNullOrBlank() || !File(path).isFile || !File(path).canRead()) {
                                                 path = withContext(Dispatchers.IO) {
-                                                    DLNACast.scanLocalVideos(context).firstOrNull { it.id == video.id }?.path
+                                                    DLNACast.scanLocalVideos(context).firstOrNull { it.id == video.id.toString() }?.path
                                                 }
                                             }
                                             if (path.isNullOrBlank() || !File(path).isFile || !File(path).canRead()) {
