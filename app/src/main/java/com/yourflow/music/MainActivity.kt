@@ -141,7 +141,8 @@ class MainActivity : ComponentActivity() {
                     if (hasPermission && tab == "Músicas") {
                         OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Buscar música, artista ou álbum")},leadingIcon={Icon(Icons.Default.Search,null)},shape=RoundedCornerShape(16.dp),colors=OutlinedTextFieldDefaults.colors(focusedTextColor=Color.White,unfocusedTextColor=Color.White,focusedBorderColor=Color(0xFFB58CFF),unfocusedBorderColor=Color(0xFF393342)))
                         Spacer(Modifier.height(8.dp))
-                    }\n                    if (!hasPermission) {
+                    }
+                    if (!hasPermission) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.Center) {
                             Column(horizontalAlignment=Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.LibraryMusic,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(54.dp))
