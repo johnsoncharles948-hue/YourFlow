@@ -357,7 +357,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("Músicas","Artistas","Pastas","Playlists").forEach { label ->
+                        listOf("Músicas","Artistas","Pastas","Playlists","Favoritos","Meu YourFlow","Limpeza").forEach { label ->
                             FilterChip(selected=tab==label, onClick={tab=label; if(label != "Artistas") selectedArtist=null}, label={Text(label, maxLines=1, softWrap=false)})
                         }
                     }
