@@ -503,7 +503,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (showNowPlaying && selected != null) NowPlayingDialog(selected!!, position, duration, playing, shuffle, repeatMode, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onLyrics = { showLyrics = true }, onEqualizer = { showEq = true })
+        if (showNowPlaying && selected != null) {
+            key(selected!!.id) {
+                NowPlayingDialog(selected!!, position, duration, playing, shuffle, repeatMode, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onLyrics = { showLyrics = true }, onEqualizer = { showEq = true })
+            }
+        }
         if(showCreate) AlertDialog(onDismissRequest={showCreate=false},title={Text("Nova playlist")},text={OutlinedTextField(value=playlistName,onValueChange={playlistName=it},label={Text("Nome da playlist")},singleLine=true)},confirmButton={TextButton(onClick={
             val n=playlistName.trim(); if(n.isNotEmpty() && !playlists.containsKey(n)) { playlists=playlists+(n to emptyList()); savePlaylists(playlists) }
             playlistName="";showCreate=false
