@@ -498,7 +498,7 @@ class MainActivity : ComponentActivity() {
                                     val visibleTracks=remember(openedName,ids,songs,playlistSearch,playlistSort,playCounts) {
                                         val base=tracks.filter { it.title.contains(playlistSearch,true) || it.artist.contains(playlistSearch,true) || it.album.contains(playlistSearch,true) }
                                         when(playlistSort) {
-                                            "Artista A–Z" -> base.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER){it.artist}.thenBy(String.CASE_INSENSITIVE_ORDER){it.title})
+                                            "Artista A–Z" -> base.sortedWith(compareBy<Song,String>(String.CASE_INSENSITIVE_ORDER){it.artist}.thenBy(String.CASE_INSENSITIVE_ORDER){it.title})
                                             "Mais ouvidas" -> base.sortedByDescending { playCounts[it.id] ?: 0 }
                                             "Título A–Z" -> base.sortedBy { it.title.lowercase() }
                                             "Título Z–A" -> base.sortedByDescending { it.title.lowercase() }
