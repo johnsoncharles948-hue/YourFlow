@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,6 +28,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -39,9 +43,10 @@ import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
 
 private const val PREFS = "yourflow_data"
-data class Song(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri)
+data class Song(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val albumId: Long)
 data class LyricLine(val timeMs: Long, val text: String)
 
 class MainActivity : ComponentActivity() {
@@ -158,7 +163,7 @@ class MainActivity : ComponentActivity() {
                                 LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(vertical=8.dp)) {
                                     items(songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) }) { song ->
                                         Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF121119), RoundedCornerShape(16.dp)).padding(horizontal=9.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                                            Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Color(0xFF65459A),Color(0xFF292035))),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.MusicNote,null,tint=Color(0xFFD8C3FF)) }
+                                            Artwork(song, Modifier.size(50.dp), 13)
                                             Column(Modifier.weight(1f).clickable { playSong(song); selected=song; playing=true }.padding(start=11.dp)) {
                                                 Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.Medium); Text(song.artist,color=Color.Gray,fontSize=12.sp,maxLines=1)
                                             }
@@ -194,7 +199,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     selected?.let { song ->
-                        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF292136),Color(0xFF191720))),RoundedCornerShape(18.dp)).padding(horizontal=11.dp, vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { showNowPlaying = true }.background(Brush.linearGradient(listOf(Color(0xFF292136),Color(0xFF191720))),RoundedCornerShape(18.dp)).padding(horizontal=11.dp, vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
                             Icon(Icons.Default.Album,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(32.dp))
                             Column(Modifier.weight(1f).padding(horizontal=8.dp)) { Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.SemiBold); Text(song.artist,color=Color.Gray,fontSize=11.sp) }
                             IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
@@ -210,6 +215,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (showNowPlaying && selected != null) NowPlayingDialog(selected!!, onClose = { showNowPlaying = false }, onLyrics = { showLyrics = true }, onEqualizer = { showEq = true })
         if(showCreate) AlertDialog(onDismissRequest={showCreate=false},title={Text("Nova playlist")},text={OutlinedTextField(value=playlistName,onValueChange={playlistName=it},label={Text("Nome da playlist")},singleLine=true)},confirmButton={TextButton(onClick={
             val n=playlistName.trim(); if(n.isNotEmpty() && !playlists.containsKey(n)) { playlists=playlists+(n to emptyList()); savePlaylists(playlists) }
             playlistName="";showCreate=false
@@ -238,6 +244,66 @@ class MainActivity : ComponentActivity() {
             } else Text(lyricText,color=Color.White)
         },confirmButton={TextButton(onClick={showLyrics=false}){Text("Fechar")}})
     }
+    @Composable
+    private fun Artwork(song: Song, modifier: Modifier = Modifier, radius: Int = 16) {
+        val bitmap by produceState<Bitmap?>(initialValue = null, song.albumId) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val artUri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), song.albumId)
+                    contentResolver.openInputStream(artUri)?.use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+            }
+        }
+        if (bitmap != null) {
+            Image(bitmap!!.asImageBitmap(), contentDescription = "Capa de ${song.album}", modifier = modifier, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        } else {
+            Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF7650A8), Color(0xFF251B35))), RoundedCornerShape(radius.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Album, null, tint = Color(0xFFE0D0FF), modifier = Modifier.fillMaxSize(0.48f))
+            }
+        }
+    }
+
+    @Composable
+    private fun NowPlayingDialog(song: Song, onClose: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(Modifier.fillMaxSize().background(Color(0xFF0B0910)).padding(horizontal = 24.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Default.KeyboardArrowDown, "Fechar player", tint = Color.White) }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("TOCANDO AGORA", color = Color(0xFFBFA2EF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("Da sua biblioteca", color = Color.Gray, fontSize = 11.sp)
+                    }
+                    IconButton(onClick = onEqualizer) { Icon(Icons.Default.Equalizer, "Equalizador", tint = Color.White) }
+                }
+                Artwork(song, Modifier.fillMaxWidth().aspectRatio(1f), 24)
+                Column(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(song.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text(song.artist, color = Color(0xFFAAA3B5), fontSize = 15.sp, maxLines = 1)
+                        }
+                        IconButton(onClick = onLyrics) { Icon(Icons.Default.Lyrics, "Letras", tint = Color(0xFFBE9BFF)) }
+                    }
+                    Slider(value = if (duration > 0) position.coerceIn(0L, duration).toFloat() else 0f, onValueChange = { position = it.toLong() }, onValueChangeFinished = { controller?.seekTo(position) }, valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()), colors = SliderDefaults.colors(thumbColor = Color(0xFFC4A1FF), activeTrackColor = Color(0xFF9B6CE0), inactiveTrackColor = Color(0xFF39313F)))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatTime(position), color = Color.Gray, fontSize = 11.sp)
+                        Text(formatTime(duration), color = Color.Gray, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { shuffle = !shuffle; controller?.shuffleModeEnabled = shuffle }) { Icon(Icons.Default.Shuffle, "Aleatório", tint = if (shuffle) Color(0xFFC4A1FF) else Color.Gray) }
+                        IconButton(onClick = { controller?.seekToPreviousMediaItem() }) { Icon(Icons.Default.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(34.dp)) }
+                        FilledIconButton(onClick = { if (controller?.isPlaying == true) { controller?.pause(); playing = false } else { controller?.play(); playing = true } }, modifier = Modifier.size(68.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFB58CFF), contentColor = Color(0xFF160F20))) {
+                            Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play/Pause", modifier = Modifier.size(38.dp))
+                        }
+                        IconButton(onClick = { controller?.seekToNextMediaItem() }) { Icon(Icons.Default.SkipNext, "Próxima", tint = Color.White, modifier = Modifier.size(34.dp)) }
+                        IconButton(onClick = { repeatMode = (repeatMode + 1) % 3; controller?.repeatMode = when(repeatMode) { 1 -> androidx.media3.common.Player.REPEAT_MODE_ALL; 2 -> androidx.media3.common.Player.REPEAT_MODE_ONE; else -> androidx.media3.common.Player.REPEAT_MODE_OFF } }) { Icon(Icons.Default.Repeat, "Repetir", tint = if (repeatMode != 0) Color(0xFFC4A1FF) else Color.Gray) }
+                    }
+                }
+            }
+        }
+    }
+
     private fun formatTime(ms:Long):String { val total=(ms/1000).coerceAtLeast(0); return "%d:%02d".format(total/60,total%60) }
     private fun playSong(song:Song) {
         val c=controller ?: return
@@ -277,13 +343,13 @@ class MainActivity : ComponentActivity() {
     }
     private fun loadSongs():List<Song> {
         val list=mutableListOf<Song>(); val collection=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection=arrayOf(MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST,MediaStore.Audio.Media.ALBUM)
+        val projection=arrayOf(MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST,MediaStore.Audio.Media.ALBUM,MediaStore.Audio.Media.ALBUM_ID)
         contentResolver.query(collection,projection,"${MediaStore.Audio.Media.IS_MUSIC} != 0",null,"${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
             val idCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID); val titleCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artistCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST); val albumCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val artistCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST); val albumCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM); val albumIdCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             while(cursor.moveToNext()) {
                 val id=cursor.getLong(idCol)
-                list+=Song(id,cursor.getString(titleCol)?: "Sem título",cursor.getString(artistCol)?: "Artista desconhecido",cursor.getString(albumCol)?: "Álbum desconhecido",ContentUris.withAppendedId(collection,id))
+                list+=Song(id,cursor.getString(titleCol)?: "Sem título",cursor.getString(artistCol)?: "Artista desconhecido",cursor.getString(albumCol)?: "Álbum desconhecido",ContentUris.withAppendedId(collection,id),cursor.getLong(albumIdCol))
             }
         }
         return list
