@@ -79,6 +79,11 @@ class VideosActivity : ComponentActivity() {
         setContent { VideosHome(onBack = { finish() }) }
     }
 
+    override fun onDestroy() {
+        DLNACast.cleanup()
+        super.onDestroy()
+    }
+
     @Composable
     private fun VideosHome(onBack: () -> Unit) {
         val context = LocalContext.current
