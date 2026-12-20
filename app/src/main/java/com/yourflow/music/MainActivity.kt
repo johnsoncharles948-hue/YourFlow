@@ -73,6 +73,11 @@ class MainActivity : ComponentActivity() {
         var showEq by remember { mutableStateOf(false) }
         var eqBands by remember { mutableStateOf(listOf(0,0,0,0,0)) }
         var playing by remember { mutableStateOf(false) }
+        var showNowPlaying by remember { mutableStateOf(false) }
+        var searchQuery by remember { mutableStateOf("") }
+        var duration by remember { mutableLongStateOf(0L) }
+        var shuffle by remember { mutableStateOf(false) }
+        var repeatMode by remember { mutableIntStateOf(0) }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             hasPermission = granted
@@ -92,7 +97,7 @@ class MainActivity : ComponentActivity() {
             while (selected != null) {
                 val c = controller
                 if (c != null) {
-                    position = c.currentPosition.coerceAtLeast(0L); playing = c.isPlaying
+                    position = c.currentPosition.coerceAtLeast(0L); duration = c.duration.coerceAtLeast(0L); playing = c.isPlaying
                     val index = lyricLines.indexOfLast { it.timeMs <= position }; if (index >= 0) currentLyric = index
                 }
                 delay(400)
@@ -133,7 +138,7 @@ class MainActivity : ComponentActivity() {
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         listOf("Músicas","Pastas","Playlists").forEach { FilterChip(selected=tab==it, onClick={tab=it}, label={Text(it)}) }
                     }
-                    if (!hasPermission) {
+                    if (hasPermission && tab == "Músicas") {\n                        OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Buscar música, artista ou álbum")},leadingIcon={Icon(Icons.Default.Search,null)},shape=RoundedCornerShape(16.dp),colors=OutlinedTextFieldDefaults.colors(focusedTextColor=Color.White,unfocusedTextColor=Color.White,focusedBorderColor=Color(0xFFB58CFF),unfocusedBorderColor=Color(0xFF393342)))\n                        Spacer(Modifier.height(8.dp))\n                    }\n                    if (!hasPermission) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.Center) {
                             Column(horizontalAlignment=Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.LibraryMusic,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(54.dp))
@@ -147,7 +152,7 @@ class MainActivity : ComponentActivity() {
                             "Músicas" -> {
                                 Text("${songs.size} faixas encontradas",color=Color.Gray,fontSize=12.sp)
                                 LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(vertical=8.dp)) {
-                                    items(songs) { song ->
+                                    items(songs.filter { it.title.contains(searchQuery,true) || it.artist.contains(searchQuery,true) || it.album.contains(searchQuery,true) }) { song ->
                                         Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF121119), RoundedCornerShape(16.dp)).padding(horizontal=9.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                                             Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Color(0xFF65459A),Color(0xFF292035))),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.MusicNote,null,tint=Color(0xFFD8C3FF)) }
                                             Column(Modifier.weight(1f).clickable { playSong(song); selected=song; playing=true }.padding(start=11.dp)) {
@@ -229,7 +234,7 @@ class MainActivity : ComponentActivity() {
             } else Text(lyricText,color=Color.White)
         },confirmButton={TextButton(onClick={showLyrics=false}){Text("Fechar")}})
     }
-    private fun playSong(song:Song) {
+    private fun formatTime(ms:Long):String { val total=(ms/1000).coerceAtLeast(0); return "%d:%02d".format(total/60,total%60) }\n    private fun playSong(song:Song) {
         val c=controller ?: return
         val metadata=MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()
         c.setMediaItem(MediaItem.Builder().setUri(song.uri).setMediaMetadata(metadata).build()); c.prepare(); c.play()
