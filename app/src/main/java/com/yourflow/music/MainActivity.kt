@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,6 +44,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import kotlin.math.abs
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -559,8 +561,32 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun NowPlayingDialog(song: Song, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onSkipPrevious: () -> Unit, onSkipNext: () -> Unit, onClose: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit) {
+        val ambientColor by produceState(initialValue = Color(0xFF34234F), song.id, song.albumId) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bitmap = artworkCache.get(song.albumId) ?: run {
+                        val artUri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), song.albumId)
+                        contentResolver.openInputStream(artUri)?.use { BitmapFactory.decodeStream(it) }
+                    }
+                    if (bitmap == null) Color(0xFF34234F) else {
+                        var red = 0L; var green = 0L; var blue = 0L; var count = 0L
+                        val stepX = (bitmap.width / 12).coerceAtLeast(1)
+                        val stepY = (bitmap.height / 12).coerceAtLeast(1)
+                        for (x in 0 until bitmap.width step stepX) for (y in 0 until bitmap.height step stepY) {
+                            val pixel = bitmap.getPixel(x, y)
+                            red += android.graphics.Color.red(pixel); green += android.graphics.Color.green(pixel); blue += android.graphics.Color.blue(pixel); count++
+                        }
+                        Color(android.graphics.Color.rgb((red / count).toInt(), (green / count).toInt(), (blue / count).toInt()))
+                    }
+                }.getOrDefault(Color(0xFF34234F))
+            }
+        }
+        val animatedAmbient by animateColorAsState(targetValue = ambientColor, animationSpec = tween(850), label = "ambientColor")
         androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            Column(Modifier.fillMaxSize().background(Color(0xFF0B0910)).padding(horizontal = 24.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.fillMaxSize()) {
+                Artwork(song, Modifier.fillMaxSize().blur(42.dp), 0)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(animatedAmbient.copy(alpha = 0.72f), Color(0xFF0B0910).copy(alpha = 0.88f), Color(0xFF0B0910)))))
+                Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Default.KeyboardArrowDown, "Fechar player", tint = Color.White) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
