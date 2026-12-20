@@ -176,6 +176,10 @@ class MainActivity : ComponentActivity() {
                         ?: songs.firstOrNull { it.title == title && it.artist == artist }
                     if (current != null) {
                         selected = current
+                        recordHistoryStart(current)
+                        incrementPlayCount(current)
+                        history = readHistory()
+                        playCounts = readPlayCounts()
                         miniPlayerDismissed = false
                     }
                 }
@@ -566,7 +570,7 @@ class MainActivity : ComponentActivity() {
                                                             detectDragGestures(onDrag={change,amount->
                                                                 change.consume()
                                                                 accumulated+=amount.y
-                                                                val step=with(androidx.compose.ui.platform.LocalDensity.current){54.dp.toPx()}
+                                                                val step=140f
                                                                 if(kotlin.math.abs(accumulated)>=step) {
                                                                     val delta=if(accumulated>0) 1 else -1
                                                                     val from=ids.indexOf(song.id); val to=(from+delta).coerceIn(0,ids.lastIndex)
@@ -847,8 +851,6 @@ class MainActivity : ComponentActivity() {
         }
         val startIndex = librarySongs.indexOfFirst { it.id == song.id }
         if (queue.isEmpty() || startIndex < 0) return
-        recordHistoryStart(song)
-        incrementPlayCount(song)
         c.setMediaItems(queue, startIndex, 0L)
         c.prepare()
         c.play()
@@ -859,7 +861,6 @@ class MainActivity : ComponentActivity() {
             MediaItem.Builder().setMediaId(song.id.toString()).setUri(song.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()).build()
         }
         if(queue.isNotEmpty()) {
-            ids.firstOrNull()?.let { id -> all.firstOrNull { it.id == id } }?.let { song -> recordHistoryStart(song); incrementPlayCount(song) }
             c.setMediaItems(queue);c.prepare();c.play()
         }
     }
