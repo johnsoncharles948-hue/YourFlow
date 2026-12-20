@@ -33,6 +33,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import kotlin.math.abs
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,7 +61,7 @@ data class Song(val id: Long, val title: String, val artist: String, val album: 
 data class LyricLine(val timeMs: Long, val text: String)
 
 class MainActivity : ComponentActivity() {
-    private var controller: MediaController? = null
+    private var controller by mutableStateOf<MediaController?>(null)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val token = SessionToken(this, ComponentName(this, MusicService::class.java))
@@ -75,6 +78,7 @@ class MainActivity : ComponentActivity() {
         val continueSongs = remember(songs, history) { buildContinueListening(songs, history) }
         val artistGroups = remember(songs) { songs.groupBy { it.artist.trim().ifBlank { "Artista desconhecido" } }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
         var selected by remember { mutableStateOf<Song?>(null) }
+        var miniPlayerDismissed by remember { mutableStateOf(false) }
         var tab by remember { mutableStateOf("Músicas") }
         var selectedArtist by remember { mutableStateOf<String?>(null) }
         var hasPermission by remember { mutableStateOf(false) }
@@ -97,6 +101,13 @@ class MainActivity : ComponentActivity() {
         var duration by remember { mutableLongStateOf(0L) }
         var shuffle by remember { mutableStateOf(false) }
         var repeatMode by remember { mutableIntStateOf(0) }
+        val startSong: (Song) -> Unit = { song ->
+            playSong(song); selected = song; playing = true; miniPlayerDismissed = false; showNowPlaying = true
+        }
+        val startPlaylist: (String, List<Long>) -> Unit = { name, ids ->
+            val first = ids.firstNotNullOfOrNull { id -> songs.firstOrNull { it.id == id } }
+            if (first != null) { playPlaylist(name, ids, songs); selected = first; playing = true; miniPlayerDismissed = false; showNowPlaying = true }
+        }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             hasPermission = granted
@@ -125,6 +136,29 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(selectedFolders, hasPermission) {
             if (hasPermission) songs = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
+        }
+        DisposableEffect(controller, songs) {
+            val c = controller
+            val listener = object : androidx.media3.common.Player.Listener {
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    val uri = mediaItem?.localConfiguration?.uri
+                    val title = mediaItem?.mediaMetadata?.title?.toString()
+                    val artist = mediaItem?.mediaMetadata?.artist?.toString()
+                    val current = songs.firstOrNull { it.uri == uri }
+                        ?: songs.firstOrNull { it.title == title && it.artist == artist }
+                    if (current != null) { selected = current; miniPlayerDismissed = false }
+                }
+                override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            }
+            c?.addListener(listener)
+            c?.currentMediaItem?.let { item ->
+                val uri = item.localConfiguration?.uri
+                val title = item.mediaMetadata.title?.toString()
+                val artist = item.mediaMetadata.artist?.toString()
+                songs.firstOrNull { it.uri == uri }?.let { selected = it }
+                    ?: songs.firstOrNull { it.title == title && it.artist == artist }?.let { selected = it }
+            }
+            onDispose { c?.removeListener(listener) }
         }
         LaunchedEffect(selected, playing) {
             var lastHistorySave = 0L
@@ -193,7 +227,7 @@ class MainActivity : ComponentActivity() {
                             contentPadding=PaddingValues(end=4.dp)
                         ) {
                             items(continueSongs, key={ it.id }) { song ->
-                                Column(Modifier.width(116.dp).clickable { playSong(song); selected=song; playing=true }) {
+                                Column(Modifier.width(116.dp).clickable { startSong(song) }) {
                                     Box {
                                         Artwork(song, Modifier.fillMaxWidth().height(116.dp), 17)
                                         Box(Modifier.align(Alignment.BottomEnd).padding(7.dp).size(32.dp).background(Color(0xFFB58CFF), RoundedCornerShape(50)), contentAlignment=Alignment.Center) {
@@ -234,11 +268,11 @@ class MainActivity : ComponentActivity() {
                                     filteredSongs.forEach { song ->
                                         Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF121119), RoundedCornerShape(16.dp)).padding(horizontal=9.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                                             Artwork(song, Modifier.size(50.dp), 13)
-                                            Column(Modifier.weight(1f).clickable { playSong(song); selected=song; playing=true }.padding(start=11.dp)) {
+                                            Column(Modifier.weight(1f).clickable { startSong(song) }.padding(start=11.dp)) {
                                                 Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.Medium); Text(song.artist,color=Color.Gray,fontSize=12.sp,maxLines=1)
                                             }
                                             IconButton(onClick={addSongTarget=song}) { Icon(Icons.Default.PlaylistAdd,"Adicionar à playlist",tint=Color(0xFFB58CFF)) }
-                                            IconButton(onClick={playSong(song);selected=song;playing=true}) { Icon(Icons.Default.PlayArrow,"Tocar",tint=Color.White) }
+                                            IconButton(onClick={startSong(song)}) { Icon(Icons.Default.PlayArrow,"Tocar",tint=Color.White) }
                                         }
                                     }
                                 }
@@ -277,7 +311,7 @@ class MainActivity : ComponentActivity() {
                                                         Text(name, color=Color.White, fontWeight=FontWeight.SemiBold, maxLines=1)
                                                         Text("${tracks.size} ${if(tracks.size == 1) "música" else "músicas"}", color=Color.Gray, fontSize=12.sp)
                                                     }
-                                                    IconButton(onClick={ playPlaylist(name, tracks.map { it.id }, songs); selected=representative; playing=true }) {
+                                                    IconButton(onClick={ startPlaylist(name, tracks.map { it.id }) }) {
                                                         Icon(Icons.Default.PlayArrow, "Tocar músicas de $name", tint=Color(0xFFB58CFF))
                                                     }
                                                     Icon(Icons.Default.ChevronRight, null, tint=Color.Gray)
@@ -304,11 +338,11 @@ class MainActivity : ComponentActivity() {
                                                 .background(Color(0xFF121119), RoundedCornerShape(15.dp))
                                                 .padding(horizontal=9.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
                                                 Artwork(song, Modifier.size(48.dp), 12)
-                                                Column(Modifier.weight(1f).clickable { playSong(song); selected=song; playing=true }.padding(start=11.dp)) {
+                                                Column(Modifier.weight(1f).clickable { startSong(song) }.padding(start=11.dp)) {
                                                     Text(song.title, color=Color.White, maxLines=1, fontWeight=FontWeight.Medium)
                                                     Text(song.album, color=Color.Gray, fontSize=11.sp, maxLines=1)
                                                 }
-                                                IconButton(onClick={playSong(song); selected=song; playing=true}) {
+                                                IconButton(onClick={startSong(song)}) {
                                                     Icon(Icons.Default.PlayArrow, "Tocar", tint=Color.White)
                                                 }
                                             }
@@ -368,7 +402,7 @@ class MainActivity : ComponentActivity() {
                                     playlists.keys.toList().forEach { name ->
                                         val ids=playlists[name].orEmpty()
                                         ListItem(headlineContent={Text(name,color=Color.White)},supportingContent={Text("${ids.size} músicas",color=Color.Gray)},leadingContent={Icon(Icons.Default.QueueMusic,null,tint=Color(0xFFB58CFF))},
-                                            trailingContent={IconButton(onClick={playPlaylist(name,ids,songs); selected=songs.firstOrNull{it.id==ids.firstOrNull()};playing=true}){Icon(Icons.Default.PlayArrow,"Tocar playlist",tint=Color.White)}},
+                                            trailingContent={IconButton(onClick={startPlaylist(name, ids)}){Icon(Icons.Default.PlayArrow,"Tocar playlist",tint=Color.White)}},
                                             colors=ListItemDefaults.colors(containerColor=Color.Transparent))
                                     }
                                 }
@@ -377,8 +411,32 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(14.dp))
                     }
-                    selected?.let { song ->
-                        Row(Modifier.fillMaxWidth().clickable { showNowPlaying = true }.background(Brush.linearGradient(listOf(Color(0xFF34264A),Color(0xFF191720),Color(0xFF121119))),RoundedCornerShape(20.dp)).padding(horizontal=11.dp, vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                    selected?.takeUnless { miniPlayerDismissed }?.let { song ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .pointerInput(song.id) {
+                                    var dragAmount = 0f
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { change, amount -> dragAmount += amount; change.consume() },
+                                        onDragEnd = {
+                                            if (abs(dragAmount) > 90f) {
+                                                controller?.stop()
+                                                controller?.clearMediaItems()
+                                                selected = null
+                                                playing = false
+                                                showNowPlaying = false
+                                                miniPlayerDismissed = true
+                                            }
+                                            dragAmount = 0f
+                                        },
+                                        onDragCancel = { dragAmount = 0f }
+                                    )
+                                }
+                                .clickable { showNowPlaying = true }
+                                .background(Brush.linearGradient(listOf(Color(0xFF34264A),Color(0xFF191720),Color(0xFF121119))),RoundedCornerShape(20.dp))
+                                .padding(horizontal=11.dp, vertical=10.dp),
+                            verticalAlignment=Alignment.CenterVertically
+                        ) {
                             Artwork(song, Modifier.size(48.dp), 12)
                             Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
                                 Text("TOCANDO AGORA",color=Color(0xFFBFA2EF),fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)
