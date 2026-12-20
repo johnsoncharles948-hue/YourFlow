@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
         var addSongTarget by remember { mutableStateOf<Song?>(null) }
         var selectedPlaylist by remember { mutableStateOf<String?>(null) }
         var playlistSearch by remember { mutableStateOf("") }
+        var showPlaylistSearch by remember { mutableStateOf(false) }
         var playlistSort by remember { mutableStateOf("Personalizada") }
         var showAddSongs by remember { mutableStateOf(false) }
         var pendingPlaylistSongs by remember { mutableStateOf(setOf<Long>()) }
@@ -523,7 +524,7 @@ class MainActivity : ComponentActivity() {
                                             Row(
                                                 Modifier.fillMaxWidth().padding(vertical=5.dp)
                                                     .background(Brush.linearGradient(listOf(Color(0xFF282033),Color(0xFF15131C))),RoundedCornerShape(19.dp))
-                                                    .clickable { selectedPlaylist=name; playlistSearch=""; playlistSort="Personalizada" }
+                                                    .clickable { selectedPlaylist=name; playlistSearch=""; showPlaylistSearch=false; playlistSort="Personalizada" }
                                                     .padding(11.dp),
                                                 verticalAlignment=Alignment.CenterVertically
                                             ) {
@@ -591,12 +592,18 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     Spacer(Modifier.height(12.dp))
-                                    OutlinedTextField(value=playlistSearch,onValueChange={playlistSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Buscar nesta playlist")},leadingIcon={Icon(Icons.Default.Search,null)},shape=RoundedCornerShape(15.dp),colors=OutlinedTextFieldDefaults.colors(focusedTextColor=Color.White,unfocusedTextColor=Color.White,focusedBorderColor=Color(0xFFB58CFF),unfocusedBorderColor=Color(0xFF393342)))
-                                    Spacer(Modifier.height(7.dp))
                                     var sortMenu by remember { mutableStateOf(false) }
                                     Row(verticalAlignment=Alignment.CenterVertically) {
                                         Text("${visibleTracks.size} faixas",color=Color.Gray,fontSize=11.sp)
                                         Spacer(Modifier.weight(1f))
+                                        IconButton(onClick={
+                                            showPlaylistSearch=!showPlaylistSearch
+                                            if(!showPlaylistSearch) playlistSearch=""
+                                        }) {
+                                            Icon(if(showPlaylistSearch) Icons.Default.Close else Icons.Default.Search,
+                                                if(showPlaylistSearch) "Fechar busca" else "Pesquisar nesta playlist",
+                                                tint=Color(0xFFC6A7FF))
+                                        }
                                         Box {
                                             TextButton(onClick={sortMenu=true}) { Icon(Icons.Default.Sort,null); Spacer(Modifier.width(5.dp)); Text(playlistSort) }
                                             DropdownMenu(expanded=sortMenu,onDismissRequest={sortMenu=false}) {
@@ -604,6 +611,13 @@ class MainActivity : ComponentActivity() {
                                                     DropdownMenuItem(text={Text(option)},onClick={playlistSort=option;sortMenu=false})
                                                 }
                                             }
+                                        }
+                                    }
+                                    AnimatedVisibility(visible=showPlaylistSearch) {
+                                        Column {
+                                            Spacer(Modifier.height(4.dp))
+                                            OutlinedTextField(value=playlistSearch,onValueChange={playlistSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Pesquisar música")},leadingIcon={Icon(Icons.Default.Search,null)},shape=RoundedCornerShape(15.dp),colors=OutlinedTextFieldDefaults.colors(focusedTextColor=Color.White,unfocusedTextColor=Color.White,focusedBorderColor=Color(0xFFB58CFF),unfocusedBorderColor=Color(0xFF393342)))
+                                            Spacer(Modifier.height(7.dp))
                                         }
                                     }
                                     if(visibleTracks.isEmpty()) {
