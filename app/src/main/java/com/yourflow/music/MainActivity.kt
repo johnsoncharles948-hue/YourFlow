@@ -124,6 +124,19 @@ class MainActivity : ComponentActivity() {
         var pendingPlaylistSongs by remember { mutableStateOf(setOf<Long>()) }
         var playCounts by remember { mutableStateOf(readPlayCounts()) }
         var favorites by remember { mutableStateOf(readFavorites()) }
+        val toggleFavorite: (Long) -> Unit = { id ->
+            val updatedFavorites = if (id in favorites) favorites - id else favorites + id
+            favorites = updatedFavorites
+            saveFavorites(updatedFavorites)
+            val updatedPlaylists = playlists.toMutableMap()
+            updatedPlaylists["Favoritos"] = if (id in updatedFavorites) {
+                (updatedPlaylists["Favoritos"].orEmpty() + id).distinct()
+            } else {
+                updatedPlaylists["Favoritos"].orEmpty().filterNot { it == id }
+            }
+            playlists = updatedPlaylists
+            savePlaylists(updatedPlaylists)
+        }
         var listeningEvents by remember { mutableStateOf(readListeningEvents()) }
         var showSleepDialog by remember { mutableStateOf(false) }
         var sleepMinutes by remember { mutableIntStateOf(30) }
@@ -360,7 +373,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("Músicas","Artistas","Pastas","Playlists","Favoritos","Meu YourFlow").forEach { label ->
+                        listOf("Músicas","Artistas","Pastas","Playlists","Meu YourFlow").forEach { label ->
                             FilterChip(selected=tab==label, onClick={tab=label; if(label != "Artistas") selectedArtist=null}, label={Text(label, maxLines=1, softWrap=false)})
                         }
                     }
@@ -379,19 +392,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         when(tab) {
-                            "Favoritos" -> {
-                                val favoriteSongs=songs.filter { it.id in favorites }
-                                Text("Minhas favoritas",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
-                                Text(favoriteSongs.size.toString()+" músicas salvas",color=Color.Gray)
-                                favoriteSongs.forEach { song ->
-                                    Row(Modifier.fillMaxWidth().padding(6.dp),verticalAlignment=Alignment.CenterVertically) {
-                                        Artwork(song,Modifier.size(46.dp),10)
-                                        Column(Modifier.weight(1f).clickable { startSong(song) }.padding(start=10.dp)) { Text(song.title,color=Color.White); Text(song.artist,color=Color.Gray,fontSize=11.sp) }
-                                        IconButton(onClick={favorites=favorites-song.id;saveFavorites(favorites)}) { Icon(Icons.Default.Favorite,"Desfavoritar",tint=Color(0xFFE58AA7)) }
-                                    }
-                                }
-                            }
-                            "Meu YourFlow" -> {
+                             "Meu YourFlow" -> {
                                 val now=System.currentTimeMillis()
                                 val monthly=listeningEvents.filter { isSameMonth(it.timestamp,now) }
                                 val yearly=listeningEvents.filter { isSameYear(it.timestamp,now) }
@@ -434,7 +435,7 @@ class MainActivity : ComponentActivity() {
                                             Column(Modifier.weight(1f).clickable { startSong(song) }.padding(start=11.dp)) {
                                                 Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.Medium); Text(song.artist,color=Color.Gray,fontSize=12.sp,maxLines=1)
                                             }
-                                            IconButton(onClick={if(song.id in favorites){favorites=favorites-song.id}else{favorites=favorites+song.id};saveFavorites(favorites)}) { Icon(if(song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Favoritar",tint=Color(0xFFE58AA7)) }
+                                            IconButton(onClick={toggleFavorite(song.id)}) { Icon(if(song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Favoritar",tint=Color(0xFFE58AA7)) }
                                             IconButton(onClick={addSongTarget=song}) { Icon(Icons.Default.PlaylistAdd,"Adicionar à playlist",tint=Color(0xFFB58CFF)) }
                                             IconButton(onClick={startSong(song)}) { Icon(Icons.Default.PlayArrow,"Tocar",tint=Color.White) }
                                         }
@@ -630,9 +631,11 @@ class MainActivity : ComponentActivity() {
                                             Text("${ids.size} faixas • Sua coleção",color=Color.Gray,fontSize=11.sp)
                                         }
                                         IconButton(onClick={startPlaylist(openedName,ids)}) { Icon(Icons.Default.PlayArrow,"Tocar playlist",tint=Color(0xFFC6A7FF)) }
-                                        IconButton(onClick={showAddSongs=true;pendingPlaylistSongs=emptySet()}) { Icon(Icons.Default.PlaylistAdd,"Adicionar músicas",tint=Color(0xFFC6A7FF)) }
-                                        IconButton(onClick={renamePlaylistName=openedName;showRenamePlaylist=true}) { Icon(Icons.Default.Edit,"Renomear playlist",tint=Color(0xFFC6A7FF)) }
-                                        IconButton(onClick={showDeletePlaylist=true}) { Icon(Icons.Default.DeleteOutline,"Excluir playlist",tint=Color(0xFFE49A9A)) }
+                                        if(openedName != "Favoritos") {
+                                            IconButton(onClick={showAddSongs=true;pendingPlaylistSongs=emptySet()}) { Icon(Icons.Default.PlaylistAdd,"Adicionar músicas",tint=Color(0xFFC6A7FF)) }
+                                            IconButton(onClick={renamePlaylistName=openedName;showRenamePlaylist=true}) { Icon(Icons.Default.Edit,"Renomear playlist",tint=Color(0xFFC6A7FF)) }
+                                            IconButton(onClick={showDeletePlaylist=true}) { Icon(Icons.Default.DeleteOutline,"Excluir playlist",tint=Color(0xFFE49A9A)) }
+                                        }
                                     }
                                     Spacer(Modifier.height(10.dp))
                                     if(tracks.isNotEmpty()) {
@@ -722,14 +725,20 @@ class MainActivity : ComponentActivity() {
                                                         Text(song.artist,color=Color.Gray,maxLines=1,fontSize=11.sp)
                                                     }
                                                     if(playlistSort=="Mais ouvidas") Text("${playCounts[song.id] ?: 0}×",color=Color(0xFFBFA2EF),fontSize=10.sp)
-                                                    IconButton(onClick={val updated=ids.filterNot{it==song.id};playlists=playlists+(openedName to updated);savePlaylists(playlists)}) { Icon(Icons.Default.RemoveCircleOutline,"Remover da playlist",tint=Color(0xFFD99B9B)) }
+                                                    if(openedName == "Favoritos") {
+                                                        IconButton(onClick={toggleFavorite(song.id)}) { Icon(Icons.Default.Favorite,"Desfavoritar",tint=Color(0xFFE58AA7)) }
+                                                    } else {
+                                                        IconButton(onClick={val updated=ids.filterNot{it==song.id};playlists=playlists+(openedName to updated);savePlaylists(playlists)}) { Icon(Icons.Default.RemoveCircleOutline,"Remover da playlist",tint=Color(0xFFD99B9B)) }
+                                                    }
                                                     IconButton(onClick={startSong(song)}) { Icon(Icons.Default.PlayArrow,"Tocar",tint=Color.White) }
                                                 }
                                             }
                                         }
                                         if(playlistSort=="Personalizada") Text("Segure e arraste pelo ícone para mudar a ordem.",color=Color.Gray,fontSize=10.sp)
                                     }
-                                    OutlinedButton(onClick={showAddSongs=true;pendingPlaylistSongs=emptySet()},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null); Spacer(Modifier.width(7.dp)); Text("Adicionar músicas") }
+                                    if(openedName != "Favoritos") {
+                                        OutlinedButton(onClick={showAddSongs=true;pendingPlaylistSongs=emptySet()},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null); Spacer(Modifier.width(7.dp)); Text("Adicionar músicas") }
+                                    }
                                 }
                             }
                         }
@@ -777,7 +786,7 @@ class MainActivity : ComponentActivity() {
                                 Spacer(Modifier.height(5.dp))
                                 LinearProgressIndicator(progress=if(duration>0) (position.toFloat()/duration).coerceIn(0f,1f) else 0f,modifier=Modifier.fillMaxWidth().height(2.dp),color=Color(0xFFB58CFF),trackColor=Color(0xFF51475E))
                             }
-                            IconButton(onClick={if(song.id in favorites){favorites=favorites-song.id}else{favorites=favorites+song.id};saveFavorites(favorites)}) { Icon(if(song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Favoritar",tint=Color(0xFFE58AA7)) }
+                            IconButton(onClick={toggleFavorite(song.id)}) { Icon(if(song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Favoritar",tint=Color(0xFFE58AA7)) }
                             IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
                             IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
                         }
@@ -796,7 +805,7 @@ class MainActivity : ComponentActivity() {
         }
         if (showNowPlaying && selected != null) {
             key(selected!!.id) {
-                NowPlayingDialog(selected!!, selected!!.id in favorites, { if(selected!!.id in favorites){favorites=favorites-selected!!.id}else{favorites=favorites+selected!!.id};saveFavorites(favorites) }, position, duration, playing, shuffle, repeatMode, lyricLines, lyricText, currentLyric, lyricsLoading, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onOpenFullLyrics = { showFullLyrics = true }, onEqualizer = { showEq = true })
+                NowPlayingDialog(selected!!, selected!!.id in favorites, { toggleFavorite(selected!!.id) }, position, duration, playing, shuffle, repeatMode, lyricLines, lyricText, currentLyric, lyricsLoading, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onOpenFullLyrics = { showFullLyrics = true }, onEqualizer = { showEq = true })
             }
         }
 
@@ -828,7 +837,7 @@ class MainActivity : ComponentActivity() {
             val n=playlistName.trim(); if(n.isNotEmpty() && !playlists.containsKey(n)) { playlists=playlists+(n to emptyList()); savePlaylists(playlists) }
             playlistName="";showCreate=false
         }){Text("Criar")}},dismissButton={TextButton(onClick={showCreate=false}){Text("Cancelar")}})
-        if(showRenamePlaylist && selectedPlaylist != null) AlertDialog(
+        if(showRenamePlaylist && selectedPlaylist != null && selectedPlaylist != "Favoritos") AlertDialog(
             onDismissRequest={showRenamePlaylist=false},
             title={Text("Renomear playlist")},
             text={OutlinedTextField(value=renamePlaylistName,onValueChange={renamePlaylistName=it},label={Text("Novo nome")},singleLine=true)},
@@ -849,7 +858,7 @@ class MainActivity : ComponentActivity() {
             }){Text("Salvar")}},
             dismissButton={TextButton(onClick={showRenamePlaylist=false}){Text("Cancelar")}}
         )
-        if(showDeletePlaylist && selectedPlaylist != null) AlertDialog(
+        if(showDeletePlaylist && selectedPlaylist != null && selectedPlaylist != "Favoritos") AlertDialog(
             onDismissRequest={showDeletePlaylist=false},
             title={Text("Excluir playlist?")},
             text={Text("A playlist \"${selectedPlaylist}\" será removida. As músicas continuarão na sua biblioteca.")},
@@ -867,12 +876,12 @@ class MainActivity : ComponentActivity() {
         )
         addSongTarget?.let { song ->
             AlertDialog(onDismissRequest={addSongTarget=null},title={Text("Adicionar à playlist")},text={
-                if(playlists.isEmpty()) Text("Crie uma playlist primeiro.") else Column { playlists.keys.forEach { name ->
+                if(playlists.keys.none { it != "Favoritos" }) Text("Crie uma playlist primeiro.") else Column { playlists.keys.filter { it != "Favoritos" }.forEach { name ->
                     TextButton(onClick={val updated=playlists.toMutableMap();updated[name]=(updated[name].orEmpty()+song.id).distinct();playlists=updated;savePlaylists(playlists);addSongTarget=null}) { Text(name) }
                 } }
             },confirmButton={TextButton(onClick={addSongTarget=null}){Text("Fechar")}})
         }
-        if(showAddSongs && selectedPlaylist != null) {
+        if(showAddSongs && selectedPlaylist != null && selectedPlaylist != "Favoritos") {
             val existing=playlists[selectedPlaylist].orEmpty().toSet()
             var addSearch by remember(selectedPlaylist) { mutableStateOf("") }
             val candidates=songs.filter { it.id !in existing && (it.title.contains(addSearch,true) || it.artist.contains(addSearch,true) || it.album.contains(addSearch,true)) }
@@ -1204,11 +1213,14 @@ class MainActivity : ComponentActivity() {
     private fun readPlaylists():Map<String,List<Long>> {
         val prefs=getSharedPreferences(PREFS,MODE_PRIVATE)
         val names=prefs.getStringSet("playlist_names",emptySet()).orEmpty()
-        return names.associateWith { name ->
+        val loaded = names.associateWith { name ->
             val ordered=prefs.getString("playlist_order_$name",null)
             if(ordered!=null) ordered.split(',').mapNotNull { it.toLongOrNull() }
             else prefs.getStringSet("playlist_$name",emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }
-        }
+        }.toMutableMap()
+        val savedFavorites = prefs.getStringSet("favorite_song_ids",emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }
+        loaded["Favoritos"] = (loaded["Favoritos"].orEmpty() + savedFavorites).distinct()
+        return loaded
     }
     private fun savePlaylists(data:Map<String,List<Long>>) {
         val prefs=getSharedPreferences(PREFS,MODE_PRIVATE); val editor=prefs.edit().putStringSet("playlist_names",data.keys)
