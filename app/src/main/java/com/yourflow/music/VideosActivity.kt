@@ -84,6 +84,7 @@ class VideosActivity : ComponentActivity() {
         var tmdbApiKey by remember { mutableStateOf(TmdbTokenStorage.load(context).orEmpty()) }
         var showTmdbSettings by remember { mutableStateOf(false) }
         var tmdbKeyInput by remember { mutableStateOf(tmdbApiKey) }
+        var tmdbStatus by remember { mutableStateOf("TMDB não configurado") }
         BackHandler(enabled = selectedVideo != null) { selectedVideo = null }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -96,11 +97,18 @@ class VideosActivity : ComponentActivity() {
         LaunchedEffect(permissionGranted, refreshVersion, tmdbApiKey) {
             if (permissionGranted) {
                 loading = true
-                videos = try {
-                    withContext(Dispatchers.IO) {
-                        val local = loadLocalVideos()
-                        if (tmdbApiKey.isBlank()) local else enrichMoviesWithTmdb(local, tmdbApiKey, context)
+                try {
+                    val local = withContext(Dispatchers.IO) { loadLocalVideos() }
+                    if (tmdbApiKey.isBlank()) {
+                        videos = local
+                        tmdbStatus = "Adicione seu token do TMDB nas configurações para identificar filmes automaticamente."
+                    } else {
+                        val result = withContext(Dispatchers.IO) { enrichMoviesWithTmdb(local, tmdbApiKey, context) }
+                        videos = result.first
+                        tmdbStatus = result.second
                     }
+                } catch (error: Exception) {
+                    tmdbStatus = "Falha ao consultar o TMDB: " + (error.message ?: "erro inesperado")
                 } finally { loading = false }
             } else {
                 loading = false
@@ -117,7 +125,7 @@ class VideosActivity : ComponentActivity() {
                 "Início" -> videos.filter { it.category == "Filmes" }
                 else -> videos
             }
-            byCategory.filter { it.title.contains(query, true) }.sortedBy { it.title.lowercase(Locale.ROOT) }
+            byCategory.filter { it.displayTitle.contains(query, true) || it.title.contains(query, true) }.sortedBy { it.displayTitle.lowercase(Locale.ROOT) }
         }
 
         MaterialTheme(colorScheme = darkColorScheme(
@@ -155,6 +163,8 @@ class VideosActivity : ComponentActivity() {
                                 Spacer(Modifier.height(5.dp))
                                 Text("O que vamos assistir?", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                                 Text("${videos.size} vídeos encontrados", color = Color(0xFFADB4C5), fontSize = 11.sp)
+                                Text(tmdbStatus, color = Color(0xFFB7C8F5), fontSize = 10.sp, maxLines = 2)
+                                if (tmdbApiKey.isNotBlank()) TextButton(onClick = { refreshVersion++ }, contentPadding = PaddingValues(0.dp)) { Text("Reidentificar biblioteca", fontSize = 11.sp) }
                             }
                             Icon(Icons.Default.Movie, null, tint = Color(0xFFB7C8F5), modifier = Modifier.size(42.dp))
                         }
@@ -321,23 +331,43 @@ class VideosActivity : ComponentActivity() {
         }
     }
 
-    private fun enrichMoviesWithTmdb(localVideos: List<LocalVideo>, apiKey: String, context: android.content.Context): List<LocalVideo> {
+    private fun enrichMoviesWithTmdb(localVideos: List<LocalVideo>, apiKey: String, context: android.content.Context): Pair<List<LocalVideo>, String> {
         val prefs = context.getSharedPreferences("yourflow_tmdb_cache", android.content.Context.MODE_PRIVATE)
-        return localVideos.map { video ->
-            if (video.category != "Filmes") return@map video
+        var checked = 0
+        var identified = 0
+        var firstError: String? = null
+        val enriched = localVideos.map { video ->
+            if (video.category == "Meus vídeos" || video.category == "Séries" || video.category == "Animes") return@map video
+            checked++
             val cacheKey = "movie_${video.id}_${apiKey.hashCode()}"
             val cachedTitle = prefs.getString("${cacheKey}_title", null)
-            val cachedPoster = prefs.getString("${cacheKey}_poster", null)
             if (cachedTitle != null) {
-                video.copy(displayTitle = cachedTitle, posterUrl = cachedPoster)
+                identified++
+                video.copy(category = "Filmes", displayTitle = cachedTitle, posterUrl = prefs.getString("${cacheKey}_poster", null))
+            } else if (prefs.getBoolean("${cacheKey}_checked", false)) {
+                video
             } else {
-                val match = runCatching { TmdbService.findMovie(apiKey, video.title) }.getOrNull()
-                if (match != null) {
-                    prefs.edit().putString("${cacheKey}_title", match.title).putString("${cacheKey}_poster", match.posterUrl).apply()
-                    video.copy(displayTitle = match.title, posterUrl = match.posterUrl)
-                } else video
+                try {
+                    val match = TmdbService.findMovie(apiKey, video.title)
+                    prefs.edit().putBoolean("${cacheKey}_checked", true).apply()
+                    if (match != null) {
+                        identified++
+                        prefs.edit().putString("${cacheKey}_title", match.title).putString("${cacheKey}_poster", match.posterUrl).apply()
+                        video.copy(category = "Filmes", displayTitle = match.title, posterUrl = match.posterUrl)
+                    } else video
+                } catch (error: Exception) {
+                    if (firstError == null) firstError = error.message ?: error.javaClass.simpleName
+                    video
+                }
             }
         }
+        val status = if (firstError != null && identified == 0) {
+            "TMDB não conseguiu responder: " + firstError + ". Confira o token e a conexão."
+        } else {
+            "${identified} filme(s) identificado(s) pelo TMDB; ${checked} vídeo(s) analisado(s)." +
+                if (firstError != null) " Alguns itens falharam: " + firstError else ""
+        }
+        return enriched to status
     }
 
     private fun loadLocalVideos(): List<LocalVideo> {
