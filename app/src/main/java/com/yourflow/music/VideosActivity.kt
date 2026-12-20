@@ -49,6 +49,13 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.yinnho.upnpcast.DLNACast
+import com.google.android.gms.cast.MediaInfo
+import com.google.android.gms.cast.MediaMetadata
+import com.google.android.gms.cast.framework.CastButtonFactory
+import com.google.android.gms.cast.framework.CastContext
+import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.SessionManagerListener
+import androidx.mediarouter.app.MediaRouteButton
 import kotlinx.coroutines.launch
 import java.io.File
 import androidx.compose.ui.viewinterop.AndroidView
@@ -341,12 +348,80 @@ class VideosActivity : ComponentActivity() {
         var castMessage by remember { mutableStateOf("") }
         var castingDevice by remember { mutableStateOf<DLNACast.Device?>(null) }
         var castBusy by remember { mutableStateOf(false) }
+        var googleCastDevice by remember { mutableStateOf<String?>(null) }
+        var googleCastMessage by remember { mutableStateOf("") }
+        var castServer by remember { mutableStateOf<LocalVideoHttpServer?>(null) }
+        val castContext = remember(context) { runCatching { CastContext.getSharedInstance(context) }.getOrNull() }
         val player = remember(video.id) { ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(video.uri))
             prepare()
             playWhenReady = true
         } }
-        DisposableEffect(player) { onDispose { player.release() } }
+        DisposableEffect(player, castContext) {
+            val listener = object : SessionManagerListener<CastSession> {
+                override fun onSessionStarting(session: CastSession) {}
+                override fun onSessionStarted(session: CastSession, sessionId: String) {
+                    scope.launch {
+                        try {
+                            googleCastMessage = "Preparando vídeo para o Google Cast..."
+                            val (server, url) = withContext(Dispatchers.IO) {
+                                val created = LocalVideoHttpServer(
+                                    context.contentResolver,
+                                    video.uri,
+                                    context.contentResolver.getType(video.uri) ?: "video/mp4"
+                                )
+                                val address = created.startStreaming()
+                                created to address
+                            }
+                            castServer?.stop()
+                            castServer = server
+                            val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
+                                putString(MediaMetadata.KEY_TITLE, video.displayTitle)
+                            }
+                            val mediaInfo = MediaInfo.Builder(url)
+                                .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
+                                .setContentType(context.contentResolver.getType(video.uri) ?: "video/mp4")
+                                .setMetadata(metadata)
+                                .build()
+                            val remoteClient = session.remoteMediaClient
+                                ?: throw IllegalStateException("O dispositivo conectou, mas não disponibilizou um player de mídia.")
+                            remoteClient.load(mediaInfo, true)
+                            player.pause()
+                            googleCastDevice = session.castDevice?.friendlyName ?: "Google Cast"
+                            googleCastMessage = "Transmitindo para ${googleCastDevice}."
+                        } catch (error: Exception) {
+                            googleCastMessage = "Falha no Google Cast: ${error.message ?: "erro desconhecido"}"
+                            castServer?.stop()
+                            castServer = null
+                        }
+                    }
+                }
+                override fun onSessionStartFailed(session: CastSession, error: Int) {
+                    googleCastMessage = "Não foi possível iniciar o Google Cast (código $error)."
+                }
+                override fun onSessionEnding(session: CastSession) {}
+                override fun onSessionEnded(session: CastSession, error: Int) {
+                    castServer?.stop()
+                    castServer = null
+                    googleCastDevice = null
+                    player.play()
+                    googleCastMessage = "Transmissão Google Cast encerrada."
+                }
+                override fun onSessionResuming(session: CastSession, sessionId: String) {}
+                override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {}
+                override fun onSessionResumeFailed(session: CastSession, error: Int) {
+                    googleCastMessage = "Não foi possível retomar o Google Cast (código $error)."
+                }
+                override fun onSessionSuspended(session: CastSession, reason: Int) {}
+            }
+            castContext?.sessionManager?.addSessionManagerListener(listener, CastSession::class.java)
+            onDispose {
+                castContext?.sessionManager?.removeSessionManagerListener(listener, CastSession::class.java)
+                castServer?.stop()
+                castServer = null
+                player.release()
+            }
+        }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(
                 factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
@@ -359,6 +434,15 @@ class VideosActivity : ComponentActivity() {
             ) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Voltar", tint = Color.White) }
                 Text(video.displayTitle, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+                AndroidView(
+                    factory = { ctx ->
+                        MediaRouteButton(ctx).apply {
+                            contentDescription = "Google Cast"
+                            runCatching { CastButtonFactory.setUpMediaRouteButton(ctx, ContextCompat.getMainExecutor(ctx), this) }
+                        }
+                    },
+                    modifier = Modifier.size(48.dp)
+                )
                 IconButton(onClick = {
                     showCastDialog = true
                     searchingDevices = true
@@ -372,6 +456,27 @@ class VideosActivity : ComponentActivity() {
                         } finally { searchingDevices = false }
                     }
                 }) { Icon(Icons.Default.Cast, "Transmitir para TV", tint = Color.White) }
+            }
+            if (googleCastDevice != null) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color(0xDD171922)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Transmitindo via Google Cast", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(googleCastDevice ?: "TV", color = Color(0xFFB7C8F5), fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { castContext?.sessionManager?.endCurrentSession(true) }) { Text("Desconectar") }
+                }
+            } else if (googleCastMessage.isNotBlank()) {
+                Text(
+                    googleCastMessage,
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color(0xDD171922)).padding(10.dp),
+                    color = Color.White,
+                    fontSize = 11.sp
+                )
             }
             if (castingDevice != null) {
                 Row(
