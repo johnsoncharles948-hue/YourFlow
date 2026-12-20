@@ -31,7 +31,11 @@ object TmdbService {
             setRequestProperty("Authorization", "Bearer $apiKey")
         }
         try {
-            if (connection.responseCode !in 200..299) return null
+            if (connection.responseCode !in 200..299) {
+                val code = connection.responseCode
+                val details = runCatching { connection.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
+                throw IllegalStateException("TMDB respondeu HTTP $code" + if (details.isNullOrBlank()) "" else ": $details")
+            }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             val results = JSONObject(body).optJSONArray("results") ?: return null
             var best: TmdbMovieMatch? = null
