@@ -74,6 +74,15 @@ data class PlaybackHistory(val songId: Long, val lastPlayed: Long, val positionM
 data class Song(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val albumId: Long)
 data class LyricLine(val timeMs: Long, val text: String)
 
+private fun primaryArtistName(rawArtist: String): String {
+    val cleaned = rawArtist.trim()
+    if (cleaned.isBlank()) return "Artista desconhecido"
+    val primary = cleaned.split(
+        Regex("(?i)\\\\s+(?:feat(?:uring)?\\\\.?|ft\\\\.?)\\\\s+|\\\\s+with\\\\s+|\\\\s*[,;]\\\\s*")
+    ).firstOrNull()?.trim().orEmpty()
+    return primary.ifBlank { cleaned }
+}
+
 class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,7 +99,7 @@ class MainActivity : ComponentActivity() {
         var songs by remember { mutableStateOf(emptyList<Song>()) }
         var history by remember { mutableStateOf(readHistory()) }
         val continueSongs = remember(songs, history) { buildContinueListening(songs, history) }
-        val artistGroups = remember(songs) { songs.groupBy { it.artist.trim().ifBlank { "Artista desconhecido" } }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
+        val artistGroups = remember(songs) { songs.groupBy { primaryArtistName(it.artist) }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
         var selected by remember { mutableStateOf<Song?>(null) }
         var miniPlayerDismissed by remember { mutableStateOf(false) }
         var tab by remember { mutableStateOf("Músicas") }
