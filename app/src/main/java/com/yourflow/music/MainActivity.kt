@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
         val skipPreviousTrack = {
             controller?.let { c ->
                 val index = c.currentMediaItemIndex
-                if (index > 0) c.seekToMediaItem(index - 1) else c.seekTo(0L)
+                if (index > 0) c.seekTo(index - 1, 0L) else c.seekTo(0L)
             }
         }
         val startSong: (Song) -> Unit = { song ->
@@ -568,8 +568,8 @@ class MainActivity : ComponentActivity() {
                                 onDragEnd = {
                                     when {
                                         abs(dragX) > 90f && abs(dragX) > abs(dragY) -> {
-                                            if (dragX < 0f) skipNextTrack()
-                                            else skipPreviousTrack()
+                                            if (dragX < 0f) onSkipNext()
+                                            else onSkipPrevious()
                                         }
                                         dragY > 90f && dragY > abs(dragX) -> onClose()
                                     }
