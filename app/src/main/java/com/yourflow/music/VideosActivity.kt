@@ -379,8 +379,23 @@ class VideosActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (player != null) {
                 AndroidView(
-                    factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM } },
-                    update = { view -> view.player = player },
+                    factory = { ctx -> PlayerView(ctx).apply {
+                        this.player = player
+                        useController = true
+                        resizeMode = if (isFullscreen) {
+                            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        } else {
+                            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                    } },
+                    update = { view ->
+                        view.player = player
+                        view.resizeMode = if (isFullscreen) {
+                            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        } else {
+                            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
