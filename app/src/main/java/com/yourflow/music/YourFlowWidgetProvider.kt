@@ -19,7 +19,7 @@ class YourFlowWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action == ACTION_REFRESH) { refresh(context); return }
-        if (action in CONTROL_ACTIONS) {
+        if (action != null && action in CONTROL_ACTIONS) {
             val pending = goAsync()
             val token = SessionToken(context, ComponentName(context, MusicService::class.java))
             val future = MediaController.Builder(context, token).buildAsync()
