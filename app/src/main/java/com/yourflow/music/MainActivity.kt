@@ -279,7 +279,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     Spacer(Modifier.height(8.dp))
-                                    LazyColumn(Modifier.weight(1f), contentPadding=PaddingValues(bottom=8.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(bottom=8.dp)) {
                                         tracks.forEach { song ->
                                             Row(Modifier.fillMaxWidth().padding(vertical=4.dp)
                                                 .background(Color(0xFF121119), RoundedCornerShape(15.dp))
@@ -345,7 +345,7 @@ class MainActivity : ComponentActivity() {
                                     FilledTonalIconButton(onClick={showCreate=true}) { Icon(Icons.Default.Add,"Criar playlist") }
                                 }
                                 if (playlists.isEmpty()) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) { Text("Crie uma playlist e adicione suas faixas.",color=Color.Gray) }
-                                else LazyColumn(Modifier.weight(1f)) {
+                                else Column(Modifier.fillMaxWidth()) {
                                     playlists.keys.toList().forEach { name ->
                                         val ids=playlists[name].orEmpty()
                                         ListItem(headlineContent={Text(name,color=Color.White)},supportingContent={Text("${ids.size} músicas",color=Color.Gray)},leadingContent={Icon(Icons.Default.QueueMusic,null,tint=Color(0xFFB58CFF))},
