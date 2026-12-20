@@ -25,6 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -53,8 +56,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.io.File
+import com.yinnho.upnpcast.DLNACast
 
 private data class LocalVideo(
     val id: Long,
@@ -64,7 +70,8 @@ private data class LocalVideo(
     val path: String,
     val category: String,
     val displayTitle: String = title,
-    val posterUrl: String? = null
+    val posterUrl: String? = null,
+    val filePath: String? = null
 )
 
 class VideosActivity : ComponentActivity() {
@@ -326,6 +333,13 @@ class VideosActivity : ComponentActivity() {
         val context = LocalContext.current
         var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
         var isFullscreen by remember(video.id) { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        var showCastDialog by remember { mutableStateOf(false) }
+        var searchingDevices by remember { mutableStateOf(false) }
+        var castDevices by remember { mutableStateOf(emptyList<DLNACast.Device>()) }
+        var castMessage by remember { mutableStateOf("Procure TVs compatíveis na mesma rede Wi-Fi.") }
+        var castingDevice by remember { mutableStateOf<DLNACast.Device?>(null) }
+        var castBusy by remember { mutableStateOf(false) }
         val activity = context as? android.app.Activity
         val originalOrientation = remember(activity) { activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
 
@@ -374,6 +388,12 @@ class VideosActivity : ComponentActivity() {
 
         DisposableEffect(player) {
             onDispose { runCatching { player?.release() } }
+        }
+
+        // O DLNA só é inicializado quando o usuário toca em Transmitir.
+        // Assim, falhas na descoberta de rede não impedem a abertura do player.
+        DisposableEffect(Unit) {
+            onDispose { runCatching { DLNACast.cleanup() } }
         }
 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -435,6 +455,22 @@ class VideosActivity : ComponentActivity() {
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = {
+                        showCastDialog = true
+                        searchingDevices = true
+                        castMessage = "Inicializando transmissão e procurando TVs na mesma rede Wi-Fi..."
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { DLNACast.init(context.applicationContext) }
+                                castDevices = DLNACast.search(timeout = 7000L)
+                                castMessage = if (castDevices.isEmpty()) "Nenhuma TV DLNA encontrada. Confira se o celular e a TV estão no mesmo Wi-Fi e se a TV permite reprodução pela rede." else "Selecione a TV para transmitir o vídeo."
+                            } catch (error: Exception) {
+                                castMessage = "Não foi possível procurar TVs: ${error.message ?: error.javaClass.simpleName}"
+                            } finally { searchingDevices = false }
+                        }
+                    }) {
+                        Icon(Icons.Default.Cast, "Transmitir para TV", tint = Color.White)
+                    }
                     IconButton(onClick = { isFullscreen = true }) {
                         Icon(Icons.Default.Fullscreen, "Tela cheia", tint = Color.White)
                     }
@@ -448,6 +484,102 @@ class VideosActivity : ComponentActivity() {
                     Icon(Icons.Default.FullscreenExit, "Sair da tela cheia", tint = Color.White)
                 }
             }
+
+            if (castingDevice != null) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color(0xDD171922)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Transmitindo para ${castingDevice!!.name}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("O celular pode continuar sendo usado.", color = Color(0xFFB7C8F5), fontSize = 10.sp)
+                    }
+                    IconButton(enabled = !castBusy, onClick = {
+                        castBusy = true
+                        scope.launch { try { DLNACast.pause() } finally { castBusy = false } }
+                    }) { Icon(Icons.Default.Pause, "Pausar na TV", tint = Color.White) }
+                    IconButton(enabled = !castBusy, onClick = {
+                        castBusy = true
+                        scope.launch { try { DLNACast.play() } finally { castBusy = false } }
+                    }) { Icon(Icons.Default.PlayArrow, "Continuar na TV", tint = Color.White) }
+                    IconButton(enabled = !castBusy, onClick = {
+                        castBusy = true
+                        scope.launch {
+                            try { DLNACast.stop() } catch (_: Exception) { }
+                            castingDevice = null
+                            player?.play()
+                            castBusy = false
+                        }
+                    }) { Icon(Icons.Default.Stop, "Parar transmissão", tint = Color.White) }
+                }
+            }
+        }
+        if (showCastDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!searchingDevices && !castBusy) showCastDialog = false },
+                title = { Text("Transmitir para TV") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(castMessage, fontSize = 13.sp)
+                        if (searchingDevices) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                Text("Procurando dispositivos...")
+                            }
+                        }
+                        castDevices.forEach { device ->
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !castBusy && !searchingDevices,
+                                onClick = {
+                                    castBusy = true
+                                    castMessage = "Conectando a ${device.name}..."
+                                    scope.launch {
+                                        try {
+                                            var path = video.filePath
+                                            if (path.isNullOrBlank() || !File(path).isFile || !File(path).canRead()) {
+                                                path = withContext(Dispatchers.IO) {
+                                                    DLNACast.scanLocalVideos(context).firstOrNull { it.id == video.id }?.path
+                                                }
+                                            }
+                                            if (path.isNullOrBlank() || !File(path).isFile || !File(path).canRead()) {
+                                                throw IllegalStateException("O Android não liberou um caminho de arquivo que a TV consiga ler.")
+                                            }
+                                            DLNACast.castLocalFile(path, device, video.displayTitle)
+                                            player?.pause()
+                                            castingDevice = device
+                                            showCastDialog = false
+                                        } catch (error: Exception) {
+                                            castMessage = "Falha ao transmitir: ${error.message ?: error.javaClass.simpleName}"
+                                        } finally { castBusy = false }
+                                    }
+                                }
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(device.name, fontWeight = FontWeight.SemiBold)
+                                    Text(device.address, fontSize = 11.sp, color = Color.Gray)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !searchingDevices && !castBusy, onClick = {
+                        searchingDevices = true
+                        castMessage = "Procurando TVs na rede..."
+                        scope.launch {
+                            try {
+                                castDevices = DLNACast.search(timeout = 7000L)
+                                castMessage = if (castDevices.isEmpty()) "Nenhuma TV DLNA encontrada." else "Selecione a TV."
+                            } catch (error: Exception) {
+                                castMessage = "Erro na busca: ${error.message ?: error.javaClass.simpleName}"
+                            } finally { searchingDevices = false }
+                        }
+                    }) { Text("Buscar novamente") }
+                },
+                dismissButton = { TextButton(enabled = !searchingDevices && !castBusy, onClick = { showCastDialog = false }) { Text("Fechar") } }
+            )
         }
     }
 
@@ -517,18 +649,21 @@ class VideosActivity : ComponentActivity() {
             MediaStore.Video.Media.DURATION
         )
         projection += if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA
+        if (Build.VERSION.SDK_INT >= 29) projection += MediaStore.Video.Media.DATA
         val result = mutableListOf<LocalVideo>()
         this@VideosActivity.contentResolver.query(collection, projection.toTypedArray(), null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
             val pathCol = cursor.getColumnIndexOrThrow(if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA)
+            val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 val name = cursor.getString(nameCol).orEmpty().substringBeforeLast('.').ifBlank { "Vídeo sem nome" }
                 val path = cursor.getString(pathCol).orEmpty().replace('\\', '/')
                 val uri = ContentUris.withAppendedId(collection, id)
-                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path))
+                val absolutePath = if (dataCol >= 0) cursor.getString(dataCol) else null
+                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path), filePath = absolutePath)
             }
         }
         return result
