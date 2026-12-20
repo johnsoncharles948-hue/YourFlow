@@ -310,6 +310,7 @@ class MainActivity : ComponentActivity() {
                         }
                         Spacer(Modifier.weight(1f))
                         IconButton(onClick={showSleepDialog=true}) { Icon(Icons.Default.Bedtime,"Temporizador para dormir",tint=Color(0xFFC6A7FF)) }
+                        IconButton(onClick={tab="Limpeza"}) { Icon(Icons.Default.DeleteOutline,"Limpeza da biblioteca",tint=Color(0xFFC6A7FF)) }
                         Box(Modifier.size(44.dp).background(Color(0xFF211A30), RoundedCornerShape(15.dp)), contentAlignment=Alignment.Center) {
                             Icon(Icons.Default.GraphicEq, null, tint=Color(0xFFC6A7FF), modifier=Modifier.size(25.dp))
                         }
@@ -359,7 +360,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("Músicas","Artistas","Pastas","Playlists","Favoritos","Meu YourFlow","Limpeza").forEach { label ->
+                        listOf("Músicas","Artistas","Pastas","Playlists","Favoritos","Meu YourFlow").forEach { label ->
                             FilterChip(selected=tab==label, onClick={tab=label; if(label != "Artistas") selectedArtist=null}, label={Text(label, maxLines=1, softWrap=false)})
                         }
                     }
