@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         var songs by remember { mutableStateOf(emptyList<Song>()) }
         var selected by remember { mutableStateOf<Song?>(null) }
         var tab by remember { mutableStateOf("Músicas") }
+        var selectedArtist by remember { mutableStateOf<String?>(null) }
         var hasPermission by remember { mutableStateOf(false) }
         var playlists by remember { mutableStateOf(readPlaylists()) }
         var showCreate by remember { mutableStateOf(false) }
@@ -187,7 +188,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("Músicas","Pastas","Playlists").forEach { FilterChip(selected=tab==it, onClick={tab=it}, label={Text(it)}) }
+                        listOf("Músicas","Artistas","Pastas","Playlists").forEach { label -> FilterChip(selected=tab==label, onClick={tab=label; if(label != "Artistas") selectedArtist=null}, label={Text(label)}) }
                     }
                     if (hasPermission && tab == "Músicas") {
                         OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Buscar música, artista ou álbum")},leadingIcon={Icon(Icons.Default.Search,null)},shape=RoundedCornerShape(16.dp),colors=OutlinedTextFieldDefaults.colors(focusedTextColor=Color.White,unfocusedTextColor=Color.White,focusedBorderColor=Color(0xFFB58CFF),unfocusedBorderColor=Color(0xFF393342)))
@@ -215,6 +216,81 @@ class MainActivity : ComponentActivity() {
                                             }
                                             IconButton(onClick={addSongTarget=song}) { Icon(Icons.Default.PlaylistAdd,"Adicionar à playlist",tint=Color(0xFFB58CFF)) }
                                             IconButton(onClick={playSong(song);selected=song;playing=true}) { Icon(Icons.Default.PlayArrow,"Tocar",tint=Color.White) }
+                                        }
+                                    }
+                                }
+                            }
+                            "Artistas" -> {
+                                val artistGroups = songs.groupBy { it.artist.trim().ifBlank { "Artista desconhecido" } }
+                                    .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+                                val artist = selectedArtist
+                                if (artist == null) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Seus artistas", color=Color.White, fontSize=19.sp, fontWeight=FontWeight.SemiBold)
+                                            Text("${artistGroups.size} artistas na biblioteca", color=Color.Gray, fontSize=11.sp)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    if (artistGroups.isEmpty()) {
+                                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.Center) {
+                                            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                                Icon(Icons.Default.People, null, tint=Color(0xFFB58CFF), modifier=Modifier.size(50.dp))
+                                                Spacer(Modifier.height(10.dp))
+                                                Text("Nenhum artista encontrado", color=Color.White, fontWeight=FontWeight.SemiBold)
+                                                Text("Adicione pastas com suas músicas para começar.", color=Color.Gray, fontSize=12.sp)
+                                            }
+                                        }
+                                    } else {
+                                        LazyColumn(Modifier.weight(1f), contentPadding=PaddingValues(bottom=8.dp)) {
+                                            items(artistGroups.keys.toList(), key={ it }) { name ->
+                                                val tracks = artistGroups[name].orEmpty()
+                                                val representative = tracks.first()
+                                                Row(Modifier.fillMaxWidth().padding(vertical=4.dp)
+                                                    .background(Color(0xFF121119), RoundedCornerShape(16.dp))
+                                                    .clickable { selectedArtist=name }
+                                                    .padding(horizontal=10.dp, vertical=9.dp),
+                                                    verticalAlignment=Alignment.CenterVertically) {
+                                                    Artwork(representative, Modifier.size(58.dp), 29)
+                                                    Column(Modifier.weight(1f).padding(start=12.dp)) {
+                                                        Text(name, color=Color.White, fontWeight=FontWeight.SemiBold, maxLines=1)
+                                                        Text("${tracks.size} ${if(tracks.size == 1) "música" else "músicas"}", color=Color.Gray, fontSize=12.sp)
+                                                    }
+                                                    IconButton(onClick={ playPlaylist(name, tracks.map { it.id }, songs); selected=representative; playing=true }) {
+                                                        Icon(Icons.Default.PlayArrow, "Tocar músicas de $name", tint=Color(0xFFB58CFF))
+                                                    }
+                                                    Icon(Icons.Default.ChevronRight, null, tint=Color.Gray)
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    val tracks = artistGroups[artist].orEmpty()
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                                        IconButton(onClick={selectedArtist=null}) { Icon(Icons.Default.ArrowBack, "Voltar", tint=Color.White) }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(artist, color=Color.White, fontSize=18.sp, fontWeight=FontWeight.SemiBold, maxLines=1)
+                                            Text("${tracks.size} músicas", color=Color.Gray, fontSize=11.sp)
+                                        }
+                                        FilledTonalIconButton(onClick={ playPlaylist(artist, tracks.map { it.id }, songs); selected=tracks.firstOrNull(); playing=true }) {
+                                            Icon(Icons.Default.PlayArrow, "Tocar artista")
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    LazyColumn(Modifier.weight(1f), contentPadding=PaddingValues(bottom=8.dp)) {
+                                        items(tracks, key={ it.id }) { song ->
+                                            Row(Modifier.fillMaxWidth().padding(vertical=4.dp)
+                                                .background(Color(0xFF121119), RoundedCornerShape(15.dp))
+                                                .padding(horizontal=9.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
+                                                Artwork(song, Modifier.size(48.dp), 12)
+                                                Column(Modifier.weight(1f).clickable { playSong(song); selected=song; playing=true }.padding(start=11.dp)) {
+                                                    Text(song.title, color=Color.White, maxLines=1, fontWeight=FontWeight.Medium)
+                                                    Text(song.album, color=Color.Gray, fontSize=11.sp, maxLines=1)
+                                                }
+                                                IconButton(onClick={playSong(song); selected=song; playing=true}) {
+                                                    Icon(Icons.Default.PlayArrow, "Tocar", tint=Color.White)
+                                                }
+                                            }
                                         }
                                     }
                                 }
