@@ -2,6 +2,7 @@ package com.yourflow.music
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
@@ -29,6 +30,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -84,7 +89,6 @@ class VideosActivity : ComponentActivity() {
         var showTmdbSettings by remember { mutableStateOf(false) }
         var tmdbKeyInput by remember { mutableStateOf(tmdbApiKey) }
         var tmdbStatus by remember { mutableStateOf("TMDB não configurado") }
-        BackHandler(enabled = selectedVideo != null) { selectedVideo = null }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             permissionGranted = granted
@@ -321,6 +325,36 @@ class VideosActivity : ComponentActivity() {
     private fun VideoPlayback(video: LocalVideo, onBack: () -> Unit) {
         val context = LocalContext.current
         var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
+        var isFullscreen by remember(video.id) { mutableStateOf(false) }
+        val activity = context as? android.app.Activity
+        val originalOrientation = remember(activity) { activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+
+        BackHandler {
+            if (isFullscreen) isFullscreen = false else onBack()
+        }
+
+        LaunchedEffect(isFullscreen, activity) {
+            activity?.let { host ->
+                val controller = WindowInsetsControllerCompat(host.window, host.window.decorView)
+                if (isFullscreen) {
+                    host.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                } else {
+                    host.requestedOrientation = originalOrientation
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+
+        DisposableEffect(activity) {
+            onDispose {
+                activity?.let { host ->
+                    host.requestedOrientation = originalOrientation
+                    WindowInsetsControllerCompat(host.window, host.window.decorView).show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
         val player = remember(video.id) {
             runCatching {
                 ExoPlayer.Builder(context).build().apply {
@@ -370,21 +404,34 @@ class VideosActivity : ComponentActivity() {
                 )
             }
 
-            Row(
-                Modifier.align(Alignment.TopStart).fillMaxWidth()
-                    .background(Color(0x66000000)).padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, "Voltar", tint = Color.White)
+            if (!isFullscreen) {
+                Row(
+                    Modifier.align(Alignment.TopStart).fillMaxWidth()
+                        .background(Color(0x66000000)).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, "Voltar", tint = Color.White)
+                    }
+                    Text(
+                        video.displayTitle,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { isFullscreen = true }) {
+                        Icon(Icons.Default.Fullscreen, "Tela cheia", tint = Color.White)
+                    }
                 }
-                Text(
-                    video.displayTitle,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f)
-                )
+            } else {
+                IconButton(
+                    onClick = { isFullscreen = false },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                        .background(Color(0x66000000), RoundedCornerShape(50))
+                ) {
+                    Icon(Icons.Default.FullscreenExit, "Sair da tela cheia", tint = Color.White)
+                }
             }
         }
     }
