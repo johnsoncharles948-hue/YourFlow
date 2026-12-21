@@ -107,7 +107,7 @@ object DlnaCast {
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
-        connection.setRequestProperty("SOAPAction", "\" ${device.serviceType}#$action\"".trim())
+        connection.setRequestProperty("SOAPAction", "\"${device.serviceType}#$action\"")
         connection.setRequestProperty("Connection", "close")
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
