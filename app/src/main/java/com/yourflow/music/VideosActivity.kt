@@ -66,7 +66,8 @@ private data class LocalVideo(
     val path: String,
     val category: String,
     val displayTitle: String = title,
-    val posterUrl: String? = null
+    val posterUrl: String? = null,
+    val fileName: String = title
 )
 
 class VideosActivity : ComponentActivity() {
@@ -394,7 +395,7 @@ class VideosActivity : ComponentActivity() {
                 try {
                     if (httpServer == null) {
                         val created = withContext(Dispatchers.IO) {
-                            HttpVideoServer(context.contentResolver, video.uri).apply {
+                            HttpVideoServer(context.contentResolver, video.uri, video.fileName).apply {
                                 start(fi.iki.elonen.NanoHTTPD.SOCKET_READ_TIMEOUT, false)
                             }
                         }
@@ -424,7 +425,9 @@ class VideosActivity : ComponentActivity() {
             castStatus = "Conectando à televisão..."
             scope.launch {
                 try {
-                    val mimeType = context.contentResolver.getType(video.uri) ?: "video/mp4"
+                    val mimeType = httpServer?.mimeType()
+                        ?: context.contentResolver.getType(video.uri)
+                        ?: "application/octet-stream"
                     LgWebOsCast.play(context, device, url, video.displayTitle, mimeType) { message ->
                         scope.launch { castStatus = message }
                     }
@@ -647,10 +650,14 @@ class VideosActivity : ComponentActivity() {
             val pathCol = cursor.getColumnIndexOrThrow(if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
-                val name = cursor.getString(nameCol).orEmpty().substringBeforeLast('.').ifBlank { "Vídeo sem nome" }
+                val displayName = cursor.getString(nameCol).orEmpty().ifBlank { "video.mp4" }
+                val name = displayName.substringBeforeLast('.').ifBlank { "Vídeo sem nome" }
                 val path = cursor.getString(pathCol).orEmpty().replace('\\', '/')
                 val uri = ContentUris.withAppendedId(collection, id)
-                result += LocalVideo(id, name, uri, cursor.getLong(durationCol), path, classifyVideo(name, path))
+                result += LocalVideo(
+                    id, name, uri, cursor.getLong(durationCol), path,
+                    classifyVideo(name, path), fileName = displayName
+                )
             }
         }
         return result
