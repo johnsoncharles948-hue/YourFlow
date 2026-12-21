@@ -83,7 +83,7 @@ object DlnaCast {
         if (serviceType.isNullOrBlank() || control.isNullOrBlank()) return null
         val name = document.getElementsByTagNameNS("*", "friendlyName").item(0)?.textContent?.trim()?.takeIf { it.isNotBlank() } ?: "TV / Media Renderer"
         val base = document.getElementsByTagNameNS("*", "URLBase").item(0)?.textContent?.trim()
-        val controlUrl = URL(if (!base.isNullOrBlank()) base else location, control).toString()
+        val controlUrl = URL(URL(if (!base.isNullOrBlank()) base else location), control).toString()
         return DlnaCastDevice(ip, name, controlUrl, serviceType)
     }
 
