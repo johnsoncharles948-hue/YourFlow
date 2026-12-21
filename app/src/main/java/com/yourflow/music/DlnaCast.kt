@@ -22,6 +22,7 @@ object DlnaCast {
     private const val SSDP_PORT = 1900
     private const val AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:1"
     private const val MEDIA_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
+    private const val DLNA_FLAGS = "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
     suspend fun discover(context: Context): List<DlnaCastDevice> = withContext(Dispatchers.IO) {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -89,7 +90,7 @@ object DlnaCast {
 
     suspend fun play(context: Context, device: DlnaCastDevice, mediaUri: Uri, mediaUrl: String, title: String, mimeType: String) = withContext(Dispatchers.IO) {
         val size = context.contentResolver.openAssetFileDescriptor(mediaUri, "r")?.use { it.length }?.takeIf { it > 0L } ?: -1L
-        val protocolInfo = "http-get:*:$mimeType:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+        val protocolInfo = "http-get:*:$mimeType:$DLNA_FLAGS"
         val didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
             "<item id=\"0\" parentID=\"0\" restricted=\"1\"><dc:title>${xmlEscape(title)}</dc:title><upnp:class>object.item.videoItem</upnp:class>" +
             "<res protocolInfo=\"$protocolInfo\"${if (size > 0) " size=\"$size\"" else ""}>${xmlEscape(mediaUrl)}</res></item></DIDL-Lite>"
