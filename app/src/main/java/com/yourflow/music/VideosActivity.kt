@@ -330,7 +330,7 @@ class VideosActivity : ComponentActivity() {
         var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
         var isFullscreen by remember(video.id) { mutableStateOf(false) }
         var showCastDialog by remember { mutableStateOf(false) }
-        var devices by remember { mutableStateOf(emptyList<WebOsCastDevice>()) }
+        var devices by remember { mutableStateOf(emptyList<DlnaCastDevice>()) }
         var serverUrl by remember { mutableStateOf<String?>(null) }
         var castStatus by remember { mutableStateOf("Procurando TVs compatíveis na mesma rede Wi-Fi...") }
         var castError by remember { mutableStateOf<String?>(null) }
@@ -390,7 +390,7 @@ class VideosActivity : ComponentActivity() {
             isDiscovering = true
             castError = null
             devices = emptyList()
-            castStatus = "Procurando TVs LG webOS na mesma rede Wi-Fi..."
+            castStatus = "Procurando TVs compatíveis via DLNA na mesma rede Wi-Fi..."
             scope.launch {
                 try {
                     if (httpServer == null) {
@@ -402,10 +402,10 @@ class VideosActivity : ComponentActivity() {
                         httpServer = created
                         serverUrl = withContext(Dispatchers.IO) { created.mediaUrl() }
                     }
-                    val found = LgWebOsCast.discover(context)
+                    val found = DlnaCast.discover(context)
                     devices = found
                     castStatus = if (found.isEmpty()) {
-                        "Nenhuma TV LG webOS foi encontrada. Confira se a TV está ligada e na mesma rede Wi-Fi."
+                        "Nenhuma TV com DLNA/UPnP foi encontrada. Confira se a TV está ligada e na mesma rede Wi-Fi."
                     } else {
                         "Selecione sua televisão para iniciar a reprodução."
                     }
@@ -417,7 +417,7 @@ class VideosActivity : ComponentActivity() {
             }
         }
 
-        fun connectToTv(device: WebOsCastDevice) {
+        fun connectToTv(device: DlnaCastDevice) {
             val url = serverUrl ?: return
             if (isCasting) return
             isCasting = true
@@ -428,9 +428,7 @@ class VideosActivity : ComponentActivity() {
                     val mimeType = httpServer?.mimeType()
                         ?: context.contentResolver.getType(video.uri)
                         ?: "application/octet-stream"
-                    LgWebOsCast.play(context, device, url, video.displayTitle, mimeType) { message ->
-                        scope.launch { castStatus = message }
-                    }
+                    DlnaCast.play(context, device, video.uri, url, video.displayTitle, mimeType)
                     player?.pause()
                     castStatus = "Reprodução enviada para ${device.name}."
                     showCastDialog = false
