@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -52,7 +53,11 @@ import androidx.media3.ui.PlayerView
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -326,6 +331,13 @@ class VideosActivity : ComponentActivity() {
         val context = LocalContext.current
         var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
         var isFullscreen by remember(video.id) { mutableStateOf(false) }
+        var showCastDialog by remember { mutableStateOf(false) }
+        var serverUrl by remember { mutableStateOf<String?>(null) }
+        var serverError by remember { mutableStateOf<String?>(null) }
+        var serverStarting by remember { mutableStateOf(false) }
+        var httpServer by remember { mutableStateOf<HttpVideoServer?>(null) }
+        val scope = rememberCoroutineScope()
+        val clipboard = LocalClipboardManager.current
         val activity = context as? android.app.Activity
         val originalOrientation = remember(activity) { activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
 
@@ -374,6 +386,10 @@ class VideosActivity : ComponentActivity() {
 
         DisposableEffect(player) {
             onDispose { runCatching { player?.release() } }
+        }
+
+        DisposableEffect(httpServer) {
+            onDispose { runCatching { httpServer?.stop() } }
         }
 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -435,6 +451,33 @@ class VideosActivity : ComponentActivity() {
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = {
+                        showCastDialog = true
+                        serverError = null
+                        if (serverUrl == null && !serverStarting) {
+                            serverStarting = true
+                            scope.launch {
+                                try {
+                                    val created = withContext(Dispatchers.IO) {
+                                        HttpVideoServer(context.contentResolver, video.uri, video.displayTitle).apply {
+                                            start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                                        }
+                                    }
+                                    httpServer = created
+                                    serverUrl = withContext(Dispatchers.IO) { created.shareUrl() }
+                                    player?.pause()
+                                } catch (error: Exception) {
+                                    serverError = error.message ?: error.javaClass.simpleName
+                                    httpServer?.stop()
+                                    httpServer = null
+                                } finally {
+                                    serverStarting = false
+                                }
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Default.Cast, "Transmitir para TV", tint = Color.White)
+                    }
                     IconButton(onClick = { isFullscreen = true }) {
                         Icon(Icons.Default.Fullscreen, "Tela cheia", tint = Color.White)
                     }
@@ -448,6 +491,45 @@ class VideosActivity : ComponentActivity() {
                     Icon(Icons.Default.FullscreenExit, "Sair da tela cheia", tint = Color.White)
                 }
             }
+        }
+
+        if (showCastDialog) {
+            AlertDialog(
+                onDismissRequest = { showCastDialog = false },
+                title = { Text("Transmitir para sua TV") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("1. Deixe o celular e a TV na mesma rede Wi-Fi.\n2. Abra o navegador da TV LG.\n3. Digite este endereço:")
+                        if (serverStarting) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Text("Preparando transmissão...")
+                            }
+                        }
+                        if (serverUrl != null) {
+                            Text(serverUrl!!, color = Color(0xFFB7C8F5), fontWeight = FontWeight.Bold)
+                            Text("A página abrirá o vídeo para reprodução na TV. O celular poderá ser usado normalmente; mantenha o YourFlow aberto em segundo plano.", fontSize = 12.sp)
+                        }
+                        if (serverError != null) Text("Não foi possível iniciar: $serverError", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                },
+                confirmButton = {
+                    if (serverUrl != null) {
+                        TextButton(onClick = { clipboard.setText(AnnotatedString(serverUrl!!)) }) { Text("Copiar endereço") }
+                    } else {
+                        TextButton(onClick = { showCastDialog = false }) { Text("Fechar") }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        httpServer?.stop()
+                        httpServer = null
+                        serverUrl = null
+                        serverError = null
+                        showCastDialog = false
+                    }) { Text(if (serverUrl != null) "Parar transmissão" else "Fechar") }
+                }
+            )
         }
     }
 
