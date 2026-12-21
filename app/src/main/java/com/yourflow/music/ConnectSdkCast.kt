@@ -11,10 +11,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * TV discovery/playback adapter based on the same Connect SDK architecture used by XCast.
- * Connect SDK discovers compatible receivers and selects an available MediaPlayer service.
+ * TV discovery/playback adapter based on Connect SDK.
+ *
+ * DiscoveryManager is a process-wide singleton. Keep discovery running after the
+ * first start instead of repeatedly stopping its providers after each scan.
  */
 data class ConnectSdkTv(val device: ConnectableDevice) {
     val name: String get() = device.friendlyName?.takeIf { it.isNotBlank() } ?: "TV / dispositivo"
@@ -23,6 +26,7 @@ data class ConnectSdkTv(val device: ConnectableDevice) {
 
 object ConnectSdkCast {
     @Volatile private var initialized = false
+    @Volatile private var discoveryStarted = false
 
     @Synchronized
     private fun manager(context: Context): DiscoveryManager {
@@ -35,27 +39,48 @@ object ConnectSdkCast {
         return DiscoveryManager.getInstance()
     }
 
-    suspend fun discover(context: Context): List<ConnectSdkTv> = withContext(Dispatchers.IO) {
-        val discovery = manager(context)
+    suspend fun discover(context: Context): List<ConnectSdkTv> {
+        val discovery = withContext(Dispatchers.Main.immediate) {
+            manager(context)
+        }
+        val discoveryError = AtomicReference<String?>(null)
         val listener = object : DiscoveryManagerListener {
             override fun onDeviceAdded(manager: DiscoveryManager, device: ConnectableDevice) = Unit
             override fun onDeviceUpdated(manager: DiscoveryManager, device: ConnectableDevice) = Unit
             override fun onDeviceRemoved(manager: DiscoveryManager, device: ConnectableDevice) = Unit
-            override fun onDiscoveryFailed(manager: DiscoveryManager, error: ServiceCommandError) = Unit
+            override fun onDiscoveryFailed(manager: DiscoveryManager, error: ServiceCommandError) {
+                discoveryError.compareAndSet(null, error.message ?: "Falha na descoberta de dispositivos.")
+            }
         }
-        discovery.addListener(listener)
-        try {
-            discovery.start()
-            // Allow SSDP, webOS and other registered discovery providers to report devices.
-            delay(8000)
-            discovery.compatibleDevices.values
-                .filter { it.hasCapability(MediaPlayer.Play_Video) || it.hasCapability(MediaPlayer.Display_Video) }
-                .distinctBy { (it.ipAddress ?: it.friendlyName ?: it.hashCode().toString()).lowercase() }
-                .map { ConnectSdkTv(it) }
-                .sortedBy { it.name.lowercase() }
+
+        // Connect SDK dispatches provider startup through its UI-thread utility.
+        // Register/start on Main, but keep the scan wait and snapshot off the UI.
+        withContext(Dispatchers.Main.immediate) {
+            discovery.addListener(listener)
+            if (!discoveryStarted) {
+                discovery.start()
+                discoveryStarted = true
+            }
+        }
+
+        return try {
+            withContext(Dispatchers.IO) { delay(6000L) }
+            withContext(Dispatchers.IO) {
+                discovery.compatibleDevices.values
+                    .filter { it.hasCapability(MediaPlayer.Play_Video) || it.hasCapability(MediaPlayer.Display_Video) }
+                    .distinctBy { (it.ipAddress ?: it.friendlyName ?: it.hashCode().toString()).lowercase() }
+                    .map { ConnectSdkTv(it) }
+                    .sortedBy { it.name.lowercase() }
+            }
+        } catch (error: Exception) {
+            throw error
         } finally {
-            discovery.removeListener(listener)
-            discovery.stop()
+            // Do not call DiscoveryManager.stop() here: it is a shared singleton,
+            // and stopping its providers during every picker close can stall other
+            // discovery work. Only detach this screen's listener.
+            withContext(Dispatchers.Main.immediate) {
+                discovery.removeListener(listener)
+            }
         }
     }
 
@@ -90,7 +115,6 @@ object ConnectSdkCast {
                         }
                     }
                 })
-                continuation.invokeOnCancellation { runCatching { mediaPlayer } }
             }
         }
     }
