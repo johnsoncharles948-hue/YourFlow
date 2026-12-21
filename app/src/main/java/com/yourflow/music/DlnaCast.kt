@@ -91,8 +91,8 @@ object DlnaCast {
     suspend fun play(context: Context, device: DlnaCastDevice, mediaUri: Uri, mediaUrl: String, title: String, mimeType: String) = withContext(Dispatchers.IO) {
         val size = context.contentResolver.openAssetFileDescriptor(mediaUri, "r")?.use { it.length }?.takeIf { it > 0L } ?: -1L
         val protocolInfo = "http-get:*:$mimeType:$DLNA_FLAGS"
-        val didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
-            "<item id=\"0\" parentID=\"0\" restricted=\"1\"><dc:title>${xmlEscape(title)}</dc:title><upnp:class>object.item.videoItem</upnp:class>" +
+        val didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:pv=\"http://www.pv.com/pvns/\">" +
+            "<item id=\"1000\" parentID=\"0\" restricted=\"1\"><dc:title>${xmlEscape(title)}</dc:title><dc:description>${xmlEscape(title)}</dc:description><upnp:class>object.item.videoItem</upnp:class>" +
             "<res protocolInfo=\"$protocolInfo\"${if (size > 0) " size=\"$size\"" else ""}>${xmlEscape(mediaUrl)}</res></item></DIDL-Lite>"
         val metadata = xmlEscape(didl)
         val setUriBody = "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:SetAVTransportURI xmlns:u=\"${device.serviceType}\"><InstanceID>0</InstanceID><CurrentURI>${xmlEscape(mediaUrl)}</CurrentURI><CurrentURIMetaData>$metadata</CurrentURIMetaData></u:SetAVTransportURI></s:Body></s:Envelope>"
