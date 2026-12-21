@@ -417,7 +417,7 @@ class VideosActivity : ComponentActivity() {
                     val webOsFound = runCatching { LgWebOsCast.discover(context) }.getOrDefault(emptyList())
                     val dlnaFound = runCatching { DlnaCast.discover(context) }.getOrDefault(emptyList())
                     webOsDevices = webOsFound
-                    devices = dlnaFound.filterNot { dlnaDevice -> webOsFound.any { it.ip == dlnaDevice.ip } }
+                    devices = dlnaFound
                     castStatus = if (webOsFound.isEmpty() && devices.isEmpty()) {
                         "Nenhuma TV webOS ou DLNA foi encontrada. Verifique se celular e TV estão na mesma rede Wi-Fi."
                     } else {
@@ -455,10 +455,17 @@ class VideosActivity : ComponentActivity() {
         }
 
         fun connectToWebOsTv(device: WebOsCastDevice) {
+            // Connect SDK-style routing: when the same LG exposes AVTransport,
+            // prefer DLNA instead of forcing ssap://media.viewer/open.
+            val dlnaRenderer = devices.firstOrNull { it.ip == device.ip }
+            if (dlnaRenderer != null) {
+                connectToTv(dlnaRenderer)
+                return
+            }
             if (isCasting) return
             isCasting = true
             castError = null
-            castStatus = "Conectando à televisão LG..."
+            castStatus = "Conectando à televisão LG por webOS..."
             scope.launch {
                 try {
                     val url = prepareVideoServer()
