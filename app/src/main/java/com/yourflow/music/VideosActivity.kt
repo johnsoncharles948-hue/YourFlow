@@ -56,8 +56,6 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import java.util.Locale
 
 private data class LocalVideo(
@@ -416,11 +414,8 @@ class VideosActivity : ComponentActivity() {
             castStatus = "Procurando TVs LG webOS e DLNA na mesma rede Wi-Fi..."
             scope.launch {
                 try {
-                    val (webOsFound, dlnaFound) = kotlinx.coroutines.coroutineScope {
-                        val webOsTask = async { runCatching { LgWebOsCast.discover(context) }.getOrDefault(emptyList()) }
-                        val dlnaTask = kotlinx.coroutines.async { runCatching { DlnaCast.discover(context) }.getOrDefault(emptyList()) }
-                        webOsTask.await() to dlnaTask.await()
-                    }
+                    val webOsFound = runCatching { LgWebOsCast.discover(context) }.getOrDefault(emptyList())
+                    val dlnaFound = runCatching { DlnaCast.discover(context) }.getOrDefault(emptyList())
                     webOsDevices = webOsFound
                     devices = dlnaFound.filterNot { dlnaDevice -> webOsFound.any { it.ip == dlnaDevice.ip } }
                     castStatus = if (webOsFound.isEmpty() && devices.isEmpty()) {
