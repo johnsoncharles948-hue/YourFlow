@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/lg-webos-http-cast ]
   workflow_dispatch:
 jobs:
   build:
