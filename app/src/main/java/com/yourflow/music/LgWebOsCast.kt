@@ -2,6 +2,9 @@ package com.yourflow.music
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -30,6 +33,14 @@ object LgWebOsCast {
     private const val SSDP_PORT = 1900
     private const val LG_SERVICE = "urn:lge-com:service:webos-second-screen:1"
 
+    private fun bindToWifi(context: Context, socket: DatagramSocket) {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val wifiNetwork: Network? = manager.allNetworks.firstOrNull { network ->
+            manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+        wifiNetwork?.bindSocket(socket)
+    }
+
     suspend fun discover(context: Context): List<WebOsCastDevice> = withContext(Dispatchers.IO) {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val lock = wifi.createMulticastLock("YourFlowWebOsDiscovery")
@@ -41,15 +52,18 @@ object LgWebOsCast {
                 socket.reuseAddress = true
                 socket.soTimeout = 350
                 socket.bind(InetSocketAddress(0))
+                bindToWifi(context, socket)
                 val target = InetAddress.getByName(SSDP_ADDRESS)
-                val search = "M-SEARCH * HTTP/1.1\r\n" +
-                    "HOST: $SSDP_ADDRESS:$SSDP_PORT\r\n" +
-                    "MAN: \"ssdp:discover\"\r\n" +
-                    "MX: 2\r\n" +
-                    "ST: $LG_SERVICE\r\n\r\n"
-                val packetBytes = search.toByteArray(Charsets.UTF_8)
-                socket.send(DatagramPacket(packetBytes, packetBytes.size, target, SSDP_PORT))
-                val deadline = System.currentTimeMillis() + 4500L
+                listOf(LG_SERVICE, "ssdp:all").forEach { searchTarget ->
+                    val search = "M-SEARCH * HTTP/1.1\r\n" +
+                        "HOST: $SSDP_ADDRESS:$SSDP_PORT\r\n" +
+                        "MAN: \"ssdp:discover\"\r\n" +
+                        "MX: 2\r\n" +
+                        "ST: $searchTarget\r\n\r\n"
+                    val packetBytes = search.toByteArray(Charsets.UTF_8)
+                    socket.send(DatagramPacket(packetBytes, packetBytes.size, target, SSDP_PORT))
+                }
+                val deadline = System.currentTimeMillis() + 6500L
                 val buffer = ByteArray(8192)
                 while (System.currentTimeMillis() < deadline) {
                     try {
