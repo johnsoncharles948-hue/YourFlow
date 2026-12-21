@@ -96,7 +96,11 @@ object DlnaCast {
     }
 
     suspend fun play(context: Context, device: DlnaCastDevice, mediaUri: Uri, mediaUrl: String, title: String, mimeType: String) = withContext(Dispatchers.IO) {
-        val size = context.contentResolver.openAssetFileDescriptor(mediaUri, "r")?.use { it.length }?.takeIf { it > 0L } ?: -1L
+        val size = context.contentResolver.openAssetFileDescriptor(mediaUri, "r")?.use { afd ->
+            afd.length.takeIf { it > 0L }
+        } ?: context.contentResolver.openFileDescriptor(mediaUri, "r")?.use { pfd ->
+            pfd.statSize.takeIf { it > 0L }
+        } ?: -1L
         val protocolInfo = "http-get:*:$mimeType:$DLNA_FLAGS"
         val didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:pv=\"http://www.pv.com/pvns/\">" +
             "<item id=\"1000\" parentID=\"0\" restricted=\"1\"><dc:title>${xmlEscape(title)}</dc:title><dc:description>${xmlEscape(title)}</dc:description><upnp:class>object.item.videoItem</upnp:class>" +
@@ -124,7 +128,16 @@ object DlnaCast {
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val description = Regex("<(?:\\w+:)?errorDescription>(.*?)</(?:\\w+:)?errorDescription>", RegexOption.DOT_MATCHES_ALL).find(response)?.groupValues?.get(1)
-                throw IllegalStateException(description ?: "A TV recusou o comando DLNA ($code).")
+                    ?.replace(Regex("<[^>]+>"), "")?.trim()
+                val upnpCode = Regex("<(?:\\w+:)?errorCode>(.*?)</(?:\\w+:)?errorCode>", RegexOption.DOT_MATCHES_ALL).find(response)?.groupValues?.get(1)
+                val detail = buildList {
+                    add("ação $action")
+                    add("HTTP $code")
+                    if (!upnpCode.isNullOrBlank()) add("UPnP $upnpCode")
+                    if (!description.isNullOrBlank()) add(description)
+                    if (description.isNullOrBlank() && response.isNotBlank()) add(response.take(700).replace(Regex("\\s+"), " "))
+                }.joinToString(" — ")
+                throw IllegalStateException("Falha no envio DLNA: $detail")
             }
         } finally {
             connection.disconnect()
