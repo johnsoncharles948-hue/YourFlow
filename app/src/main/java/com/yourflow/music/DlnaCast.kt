@@ -2,6 +2,8 @@ package com.yourflow.music
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,6 +37,11 @@ object DlnaCast {
                 socket.reuseAddress = true
                 socket.soTimeout = 500
                 socket.bind(InetSocketAddress(0))
+                val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                val wifiNetwork = connectivity.allNetworks.firstOrNull { network ->
+                    connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                }
+                wifiNetwork?.bindSocket(socket)
                 val group = InetAddress.getByName(SSDP_GROUP)
                 listOf("ssdp:all", MEDIA_RENDERER, AV_TRANSPORT).forEach { target ->
                     val message = "M-SEARCH * HTTP/1.1\r\nHOST: $SSDP_GROUP:$SSDP_PORT\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: $target\r\n\r\n"
