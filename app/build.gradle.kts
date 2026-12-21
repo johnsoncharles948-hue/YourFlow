@@ -36,5 +36,8 @@ dependencies {
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Connect SDK: unified discovery + playback routing (DLNA/webOS and other TV protocols).
-    implementation("com.connectsdk:connect-sdk-android:1.6.0")
+    implementation("com.connectsdk:connect-sdk-android:1.6.0") {
+        // Connect SDK still declares legacy support-v4; the app is AndroidX.
+        exclude(group = "com.android.support", module = "support-v4")
+    }
 }
