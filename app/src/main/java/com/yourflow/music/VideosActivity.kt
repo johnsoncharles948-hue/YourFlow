@@ -24,7 +24,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowBack\nimport androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -53,7 +53,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withContext\nimport kotlinx.coroutines.launch
 import java.util.Locale
 
 private data class LocalVideo(
@@ -322,10 +322,20 @@ class VideosActivity : ComponentActivity() {
     }
 
     @Composable
+    @Composable
     private fun VideoPlayback(video: LocalVideo, onBack: () -> Unit) {
         val context = LocalContext.current
         var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
         var isFullscreen by remember(video.id) { mutableStateOf(false) }
+        var showCastDialog by remember { mutableStateOf(false) }
+        var devices by remember { mutableStateOf(emptyList<WebOsCastDevice>()) }
+        var serverUrl by remember { mutableStateOf<String?>(null) }
+        var castStatus by remember { mutableStateOf("Procurando TVs compatíveis na mesma rede Wi-Fi...") }
+        var castError by remember { mutableStateOf<String?>(null) }
+        var isDiscovering by remember { mutableStateOf(false) }
+        var isCasting by remember { mutableStateOf(false) }
+        var httpServer by remember { mutableStateOf<HttpVideoServer?>(null) }
+        val scope = rememberCoroutineScope()
         val activity = context as? android.app.Activity
         val originalOrientation = remember(activity) { activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
 
@@ -355,6 +365,7 @@ class VideosActivity : ComponentActivity() {
                 }
             }
         }
+
         val player = remember(video.id) {
             runCatching {
                 ExoPlayer.Builder(context).build().apply {
@@ -372,8 +383,67 @@ class VideosActivity : ComponentActivity() {
             }.getOrNull()
         }
 
+        fun searchForTvs() {
+            if (isDiscovering) return
+            isDiscovering = true
+            castError = null
+            devices = emptyList()
+            castStatus = "Procurando TVs LG webOS na mesma rede Wi-Fi..."
+            scope.launch {
+                try {
+                    if (httpServer == null) {
+                        val created = withContext(Dispatchers.IO) {
+                            HttpVideoServer(context.contentResolver, video.uri).apply {
+                                start(fi.iki.elonen.NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                            }
+                        }
+                        httpServer = created
+                        serverUrl = withContext(Dispatchers.IO) { created.mediaUrl() }
+                    }
+                    val found = LgWebOsCast.discover(context)
+                    devices = found
+                    castStatus = if (found.isEmpty()) {
+                        "Nenhuma TV LG webOS foi encontrada. Confira se a TV está ligada e na mesma rede Wi-Fi."
+                    } else {
+                        "Selecione sua televisão para iniciar a reprodução."
+                    }
+                } catch (error: Exception) {
+                    castError = error.message ?: "Não foi possível procurar televisões."
+                } finally {
+                    isDiscovering = false
+                }
+            }
+        }
+
+        fun connectToTv(device: WebOsCastDevice) {
+            val url = serverUrl ?: return
+            if (isCasting) return
+            isCasting = true
+            castError = null
+            castStatus = "Conectando à televisão..."
+            scope.launch {
+                try {
+                    val mimeType = context.contentResolver.getType(video.uri) ?: "video/mp4"
+                    LgWebOsCast.play(context, device, url, video.displayTitle, mimeType) { message ->
+                        scope.launch { castStatus = message }
+                    }
+                    player?.pause()
+                    castStatus = "Reprodução enviada para ${device.name}."
+                    showCastDialog = false
+                } catch (error: Exception) {
+                    castError = error.message ?: "Não foi possível iniciar a reprodução na TV."
+                } finally {
+                    isCasting = false
+                }
+            }
+        }
+
         DisposableEffect(player) {
             onDispose { runCatching { player?.release() } }
+        }
+
+        DisposableEffect(httpServer) {
+            onDispose { runCatching { httpServer?.stop() } }
         }
 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -435,6 +505,13 @@ class VideosActivity : ComponentActivity() {
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = {
+                        showCastDialog = true
+                        if (devices.isEmpty() && serverUrl == null) searchForTvs()
+                        else if (devices.isEmpty()) searchForTvs()
+                    }) {
+                        Icon(Icons.Default.Cast, "Transmitir para TV", tint = Color.White)
+                    }
                     IconButton(onClick = { isFullscreen = true }) {
                         Icon(Icons.Default.Fullscreen, "Tela cheia", tint = Color.White)
                     }
@@ -448,6 +525,50 @@ class VideosActivity : ComponentActivity() {
                     Icon(Icons.Default.FullscreenExit, "Sair da tela cheia", tint = Color.White)
                 }
             }
+        }
+
+        if (showCastDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!isCasting) showCastDialog = false },
+                title = { Text("Transmitir para TV") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(castStatus, fontSize = 13.sp)
+                        if (isDiscovering || isCasting) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Text(if (isCasting) "Enviando vídeo..." else "Buscando dispositivos...")
+                            }
+                        }
+                        devices.forEach { device ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().clickable(enabled = !isCasting) { connectToTv(device) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF252A38)
+                            ) {
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Cast, null, tint = Color(0xFFB7C8F5))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(device.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text(device.ip, color = Color.LightGray, fontSize = 11.sp)
+                                    }
+                                    Text("Conectar", color = Color(0xFFB7C8F5), fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        if (castError != null) Text(castError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { searchForTvs() }, enabled = !isDiscovering && !isCasting) {
+                        Text("Buscar novamente")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCastDialog = false }, enabled = !isCasting) { Text("Fechar") }
+                }
+            )
         }
     }
 
