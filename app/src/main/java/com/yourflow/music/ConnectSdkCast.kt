@@ -14,8 +14,7 @@ import kotlinx.coroutines.withTimeout
 
 /**
  * TV discovery/playback adapter based on the same Connect SDK architecture used by XCast.
- * Connect SDK combines protocols discovered for one physical TV and selects the
- * appropriate MediaPlayer service (including DLNA delegation on supported LG webOS TVs).
+ * Connect SDK discovers compatible receivers and selects an available MediaPlayer service.
  */
 data class ConnectSdkTv(val device: ConnectableDevice) {
     val name: String get() = device.friendlyName?.takeIf { it.isNotBlank() } ?: "TV / dispositivo"
@@ -30,8 +29,6 @@ object ConnectSdkCast {
         if (!initialized) {
             DiscoveryManager.init(context.applicationContext)
             val discovery = DiscoveryManager.getInstance()
-            // Essential: merge webOS and DLNA services discovered at the same TV/IP.
-            discovery.setServiceIntegration(true)
             discovery.setPairingLevel(DiscoveryManager.PairingLevel.ON)
             initialized = true
         }
