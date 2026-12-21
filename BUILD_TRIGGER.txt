@@ -1,3 +1,5 @@
 Trigger Android APK workflow after source upload.
 
 LG webOS HTTP casting prototype build trigger
+
+Prefer Wi-Fi interface for TV streaming URL
