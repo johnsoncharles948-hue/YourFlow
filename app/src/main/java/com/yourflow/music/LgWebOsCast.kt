@@ -113,7 +113,7 @@ object LgWebOsCast {
         val result = CompletableDeferred<Unit>()
         var registered = false
         var pairingPromptShown = false
-        lateinit var webSocket: WebSocket
+        var webSocket: WebSocket? = null
 
         val manifest = JSONObject().apply {
             put("manifestVersion", 1)
@@ -186,7 +186,7 @@ object LgWebOsCast {
             )
             withTimeout(60000L) { result.await() }
         } finally {
-            if (::webSocket.isInitialized) webSocket.close(1000, "YourFlow cast complete")
+            webSocket?.close(1000, "YourFlow cast complete")
             client.dispatcher.executorService.shutdown()
             client.connectionPool.evictAll()
         }
