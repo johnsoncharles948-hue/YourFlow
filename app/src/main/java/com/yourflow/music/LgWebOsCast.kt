@@ -77,7 +77,7 @@ object LgWebOsCast {
             val client = OkHttpClient.Builder().callTimeout(1800, TimeUnit.MILLISECONDS).build()
             client.newCall(Request.Builder().url(location).build()).execute().use { response ->
                 val xml = response.body?.string().orEmpty()
-                Regex("<friendlyName>(.*?)</friendlyName>", RegexOption.IGNORE_CASE or RegexOption.DOT_MATCHES_ALL)
+                Regex("<friendlyName>(.*?)</friendlyName>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
                     .find(xml)?.groupValues?.get(1)?.trim()
                     ?.replace("&amp;", "&")?.replace("&lt;", "<")?.replace("&gt;", ">")
             }
