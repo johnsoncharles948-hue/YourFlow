@@ -3,9 +3,9 @@ package com.yourflow.music
 import android.content.ContentResolver
 import android.net.Uri
 import fi.iki.elonen.NanoHTTPD
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.net.NetworkInterface
-import java.net.URLEncoder
 import java.util.Collections
 
 class HttpVideoServer(
@@ -14,7 +14,9 @@ class HttpVideoServer(
     fileName: String
 ) : NanoHTTPD(8080) {
 
-    private val extension = fileName.substringAfterLast('.', "").lowercase()
+    private val originalFileName = fileName.substringAfterLast('/').ifBlank { "video" }
+        .replace(Regex("[\\r\\n\\\"\\\\]"), "_")
+    private val extension = originalFileName.substringAfterLast('.', "").lowercase()
         .takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "mp4"
 
     private val mediaMimeType = when (extension) {
@@ -29,6 +31,11 @@ class HttpVideoServer(
         else -> resolver.getType(videoUri)?.takeIf { it.startsWith("video/") } ?: "application/octet-stream"
     }
 
+    private companion object {
+        const val DLNA_FEATURES =
+            "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+    }
+
     override fun serve(session: IHTTPSession): Response {
         if (session.uri != "/video.$extension") {
             return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Not found")
@@ -36,7 +43,11 @@ class HttpVideoServer(
         return try {
             serveVideo(session)
         } catch (error: Exception) {
-            newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", error.message ?: "Stream error")
+            newFixedLengthResponse(
+                Response.Status.INTERNAL_ERROR,
+                "text/plain",
+                error.message ?: "Stream error"
+            )
         }
     }
 
@@ -49,14 +60,15 @@ class HttpVideoServer(
             return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "Video size unavailable")
         }
 
-        val range = session.headers["range"]
+        val range = session.headers.entries.firstOrNull { it.key.equals("range", true) }?.value
         var start = 0L
         var end = total - 1L
         if (!range.isNullOrBlank()) {
-            val match = Regex("^bytes=(\\d*)-(\\d*)$").matchEntire(range.trim())
+            val match = Regex("^bytes=(\\d*)-(\\d*)$", RegexOption.IGNORE_CASE)
+                .matchEntire(range.trim())
             if (match == null) {
                 descriptor.close()
-                return newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "")
+                return rangeNotSatisfiable(total)
             }
             val first = match.groupValues[1]
             val last = match.groupValues[2]
@@ -64,7 +76,7 @@ class HttpVideoServer(
                 val suffixLength = last.toLongOrNull() ?: 0L
                 if (suffixLength <= 0L) {
                     descriptor.close()
-                    return newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "")
+                    return rangeNotSatisfiable(total)
                 }
                 start = (total - suffixLength).coerceAtLeast(0L)
             } else {
@@ -73,38 +85,74 @@ class HttpVideoServer(
             }
             if (start >= total || end < start) {
                 descriptor.close()
-                return newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "")
+                return rangeNotSatisfiable(total)
             }
             end = end.coerceAtMost(total - 1L)
         }
 
         val length = end - start + 1L
-        val input: InputStream = descriptor.createInputStream()
-        var remaining = start
-        while (remaining > 0L) {
-            val skipped = input.skip(remaining)
-            if (skipped <= 0L) {
-                val consumed = input.read()
-                if (consumed < 0) break
-                remaining--
-            } else {
-                remaining -= skipped
+        val source = descriptor.createInputStream()
+        try {
+            skipFully(source, start)
+        } catch (error: Exception) {
+            source.close()
+            descriptor.close()
+            throw error
+        }
+        val managedStream = object : FilterInputStream(source) {
+            override fun close() {
+                try {
+                    super.close()
+                } finally {
+                    runCatching { descriptor.close() }
+                }
             }
         }
 
         val response = newFixedLengthResponse(
             if (range.isNullOrBlank()) Response.Status.OK else Response.Status.PARTIAL_CONTENT,
             mediaMimeType,
-            input,
+            managedStream,
             length
         )
         response.addHeader("Accept-Ranges", "bytes")
         response.addHeader("Content-Length", length.toString())
-        response.addHeader("Content-Disposition", "inline; filename=\"video.$extension\"")
+        response.addHeader("Content-Disposition", "inline; filename=\"$originalFileName\"")
         response.addHeader("Cache-Control", "no-store")
         response.addHeader("Connection", "close")
-        if (!range.isNullOrBlank()) response.addHeader("Content-Range", "bytes $start-$end/$total")
+
+        // DLNA renderer capability/streaming headers used by XCast's local media server.
+        response.addHeader("contentFeatures.dlna.org", DLNA_FEATURES)
+        response.addHeader("TransferMode.DLNA.ORG", "Streaming")
+        response.addHeader("RealTimeInfo.DLNA.ORG", "DLNA.ORG_TLAG=*")
+
+        if (!range.isNullOrBlank()) {
+            response.addHeader("Content-Range", "bytes $start-$end/$total")
+        }
         return response
+    }
+
+    private fun rangeNotSatisfiable(total: Long): Response {
+        val response = newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "")
+        response.addHeader("Content-Range", "bytes */$total")
+        response.addHeader("Accept-Ranges", "bytes")
+        response.addHeader("contentFeatures.dlna.org", DLNA_FEATURES)
+        response.addHeader("TransferMode.DLNA.ORG", "Streaming")
+        response.addHeader("RealTimeInfo.DLNA.ORG", "DLNA.ORG_TLAG=*")
+        return response
+    }
+
+    private fun skipFully(input: InputStream, amount: Long) {
+        var remaining = amount
+        while (remaining > 0L) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0L) {
+                remaining -= skipped
+            } else {
+                if (input.read() < 0) throw IllegalStateException("Não foi possível posicionar o vídeo no trecho solicitado.")
+                remaining--
+            }
+        }
     }
 
     fun mediaUrl(): String {
