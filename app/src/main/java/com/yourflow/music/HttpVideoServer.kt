@@ -74,9 +74,10 @@ class HttpVideoServer(
     }
 
     fun shareUrl(): String {
-        val ip = Collections.list(NetworkInterface.getNetworkInterfaces())
-            .asSequence()
+        val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
             .filter { it.isUp && !it.isLoopback }
+            .sortedBy { if (it.name.startsWith("wlan", true)) 0 else 1 }
+        val ip = interfaces.asSequence()
             .flatMap { Collections.list(it.inetAddresses).asSequence() }
             .firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }
             ?.hostAddress ?: throw IllegalStateException("Não foi possível identificar o IP do Wi-Fi.")
