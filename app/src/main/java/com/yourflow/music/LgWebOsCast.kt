@@ -155,10 +155,29 @@ object LgWebOsCast {
                         socket.send(JSONObject().put("type", "request").put("id", "play_video")
                             .put("uri", "ssap://media.viewer/open").put("payload", playPayload).toString())
                     } else if (message.optString("id") == "play_video") {
-                        if (payload.optBoolean("returnValue", false)) result.complete(Unit)
-                        else result.completeExceptionally(IllegalStateException(payload.optString("error", "A TV recusou a reprodução.")))
+                        if (payload.optBoolean("returnValue", false)) {
+                            result.complete(Unit)
+                        } else {
+                            val details = buildList {
+                                val errorText = payload.optString("errorText")
+                                val error = payload.optString("error")
+                                val errorCode = payload.opt("errorCode")?.toString().orEmpty()
+                                if (errorText.isNotBlank() && errorText != "null") add(errorText)
+                                if (error.isNotBlank() && error != "null" && error != errorText) add(error)
+                                if (errorCode.isNotBlank() && errorCode != "null") add("código $errorCode")
+                            }.distinct().joinToString(" — ")
+                            val diagnostic = if (details.isBlank()) payload.toString() else details
+                            result.completeExceptionally(
+                                IllegalStateException("A TV recusou a reprodução. Detalhe da LG: $diagnostic")
+                            )
+                        }
                     } else if (type == "error") {
-                        result.completeExceptionally(IllegalStateException(message.optString("error", "Falha na comunicação com a TV.")))
+                        val payloadError = payload.optString("errorText")
+                        val messageError = message.optString("error")
+                        val detail = listOf(payloadError, messageError)
+                            .firstOrNull { it.isNotBlank() && it != "null" }
+                            ?: message.toString()
+                        result.completeExceptionally(IllegalStateException("Falha na comunicação com a TV: $detail"))
                     }
                 } catch (error: Exception) {
                     result.completeExceptionally(error)
