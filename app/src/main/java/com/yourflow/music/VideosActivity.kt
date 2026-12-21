@@ -331,6 +331,7 @@ class VideosActivity : ComponentActivity() {
         var isFullscreen by remember(video.id) { mutableStateOf(false) }
         var showCastDialog by remember { mutableStateOf(false) }
         var devices by remember { mutableStateOf(emptyList<DlnaCastDevice>()) }
+        var webOsDevices by remember { mutableStateOf(emptyList<WebOsCastDevice>())}
         var serverUrl by remember { mutableStateOf<String?>(null) }
         var castStatus by remember { mutableStateOf("Procurando TVs compatíveis na mesma rede Wi-Fi...") }
         var castError by remember { mutableStateOf<String?>(null) }
@@ -390,7 +391,8 @@ class VideosActivity : ComponentActivity() {
             isDiscovering = true
             castError = null
             devices = emptyList()
-            castStatus = "Procurando TVs compatíveis via DLNA na mesma rede Wi-Fi..."
+            webOsDevices = emptyList()
+            castStatus = "Procurando TVs LG webOS e DLNA na mesma rede Wi-Fi..."
             scope.launch {
                 try {
                     if (httpServer == null) {
@@ -402,12 +404,17 @@ class VideosActivity : ComponentActivity() {
                         httpServer = created
                         serverUrl = withContext(Dispatchers.IO) { created.mediaUrl() }
                     }
-                    val found = DlnaCast.discover(context)
-                    devices = found
-                    castStatus = if (found.isEmpty()) {
-                        "Nenhuma TV com DLNA/UPnP foi encontrada. Confira se a TV está ligada e na mesma rede Wi-Fi."
+                    val (webOsFound, dlnaFound) = kotlinx.coroutines.coroutineScope {
+                        val webOsTask = kotlinx.coroutines.async { LgWebOsCast.discover(context) }
+                        val dlnaTask = kotlinx.coroutines.async { DlnaCast.discover(context) }
+                        webOsTask.await() to dlnaTask.await()
+                    }
+                    webOsDevices = webOsFound
+                    devices = dlnaFound.filterNot { dlnaDevice -> webOsFound.any { it.ip == dlnaDevice.ip } }
+                    castStatus = if (webOsFound.isEmpty() && devices.isEmpty()) {
+                        "Nenhuma TV webOS ou DLNA foi encontrada. Verifique se celular e TV estão na mesma rede Wi-Fi."
                     } else {
-                        "Selecione sua televisão para iniciar a reprodução."
+                        "Encontrados ${webOsFound.size + devices.size} dispositivo(s). Selecione a TV."
                     }
                 } catch (error: Exception) {
                     castError = error.message ?: "Não foi possível procurar televisões."
@@ -434,6 +441,31 @@ class VideosActivity : ComponentActivity() {
                     showCastDialog = false
                 } catch (error: Exception) {
                     castError = error.message ?: "Não foi possível iniciar a reprodução na TV."
+                } finally {
+                    isCasting = false
+                }
+            }
+        }
+
+        fun connectToWebOsTv(device: WebOsCastDevice) {
+            val url = serverUrl ?: return
+            if (isCasting) return
+            isCasting = true
+            castError = null
+            castStatus = "Conectando à televisão LG..."
+            scope.launch {
+                try {
+                    val mimeType = httpServer?.mimeType()
+                        ?: context.contentResolver.getType(video.uri)
+                        ?: "application/octet-stream"
+                    LgWebOsCast.play(context, device, url, video.displayTitle, mimeType) { message ->
+                        scope.launch { castStatus = message }
+                    }
+                    player?.pause()
+                    castStatus = "Reprodução enviada para ${device.name}."
+                    showCastDialog = false
+                } catch (error: Exception) {
+                    castError = error.message ?: "Não foi possível iniciar a reprodução na TV LG."
                 } finally {
                     isCasting = false
                 }
@@ -509,8 +541,7 @@ class VideosActivity : ComponentActivity() {
                     )
                     IconButton(onClick = {
                         showCastDialog = true
-                        if (devices.isEmpty() && serverUrl == null) searchForTvs()
-                        else if (devices.isEmpty()) searchForTvs()
+                        if (devices.isEmpty() && webOsDevices.isEmpty()) searchForTvs()
                     }) {
                         Icon(Icons.Default.Cast, "Transmitir para TV", tint = Color.White)
                     }
@@ -540,6 +571,23 @@ class VideosActivity : ComponentActivity() {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                 Text(if (isCasting) "Enviando vídeo..." else "Buscando dispositivos...")
+                            }
+                        }
+                        webOsDevices.forEach { device ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().clickable(enabled = !isCasting) { connectToWebOsTv(device) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF252A38)
+                            ) {
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Cast, null, tint = Color(0xFFB7C8F5))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(device.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("${device.ip} · LG webOS", color = Color.LightGray, fontSize = 11.sp)
+                                    }
+                                    Text("Conectar", color = Color(0xFFB7C8F5), fontSize = 12.sp)
+                                }
                             }
                         }
                         devices.forEach { device ->
