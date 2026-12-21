@@ -386,6 +386,25 @@ class VideosActivity : ComponentActivity() {
             }.getOrNull()
         }
 
+        suspend fun prepareVideoServer(): String {
+            val existingUrl = serverUrl
+            if (existingUrl != null && httpServer != null) return existingUrl
+            val created = withContext(Dispatchers.IO) {
+                HttpVideoServer(context.contentResolver, video.uri, video.fileName).apply {
+                    start(fi.iki.elonen.NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                }
+            }
+            return try {
+                val url = withContext(Dispatchers.IO) { created.mediaUrl() }
+                httpServer = created
+                serverUrl = url
+                url
+            } catch (error: Exception) {
+                runCatching { created.stop() }
+                throw error
+            }
+        }
+
         fun searchForTvs() {
             if (isDiscovering) return
             isDiscovering = true
@@ -395,18 +414,9 @@ class VideosActivity : ComponentActivity() {
             castStatus = "Procurando TVs LG webOS e DLNA na mesma rede Wi-Fi..."
             scope.launch {
                 try {
-                    if (httpServer == null) {
-                        val created = withContext(Dispatchers.IO) {
-                            HttpVideoServer(context.contentResolver, video.uri, video.fileName).apply {
-                                start(fi.iki.elonen.NanoHTTPD.SOCKET_READ_TIMEOUT, false)
-                            }
-                        }
-                        httpServer = created
-                        serverUrl = withContext(Dispatchers.IO) { created.mediaUrl() }
-                    }
                     val (webOsFound, dlnaFound) = kotlinx.coroutines.coroutineScope {
-                        val webOsTask = kotlinx.coroutines.async { LgWebOsCast.discover(context) }
-                        val dlnaTask = kotlinx.coroutines.async { DlnaCast.discover(context) }
+                        val webOsTask = kotlinx.coroutines.async { runCatching { LgWebOsCast.discover(context) }.getOrDefault(emptyList()) }
+                        val dlnaTask = kotlinx.coroutines.async { runCatching { DlnaCast.discover(context) }.getOrDefault(emptyList()) }
                         webOsTask.await() to dlnaTask.await()
                     }
                     webOsDevices = webOsFound
@@ -425,13 +435,13 @@ class VideosActivity : ComponentActivity() {
         }
 
         fun connectToTv(device: DlnaCastDevice) {
-            val url = serverUrl ?: return
             if (isCasting) return
             isCasting = true
             castError = null
             castStatus = "Conectando à televisão..."
             scope.launch {
                 try {
+                    val url = prepareVideoServer()
                     val mimeType = httpServer?.mimeType()
                         ?: context.contentResolver.getType(video.uri)
                         ?: "application/octet-stream"
@@ -448,13 +458,13 @@ class VideosActivity : ComponentActivity() {
         }
 
         fun connectToWebOsTv(device: WebOsCastDevice) {
-            val url = serverUrl ?: return
             if (isCasting) return
             isCasting = true
             castError = null
             castStatus = "Conectando à televisão LG..."
             scope.launch {
                 try {
+                    val url = prepareVideoServer()
                     val mimeType = httpServer?.mimeType()
                         ?: context.contentResolver.getType(video.uri)
                         ?: "application/octet-stream"
