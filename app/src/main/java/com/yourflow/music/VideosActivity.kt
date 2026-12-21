@@ -455,10 +455,18 @@ class VideosActivity : ComponentActivity() {
         }
 
         fun connectToWebOsTv(device: WebOsCastDevice) {
-            // Connect SDK-style routing: when the same LG exposes AVTransport,
-            // prefer DLNA instead of forcing ssap://media.viewer/open.
-            val dlnaRenderer = devices.firstOrNull { it.ip == device.ip }
+            // A TV may answer SSDP from different interfaces/addresses.
+            // Prefer an exact normalized address match; when this is the only
+            // discovered DLNA renderer, treat it as the LG even if SSDP IPs differ.
+            fun normalizedIp(value: String): String =
+                value.substringBefore('%').trim().removePrefix("::ffff:").trim()
+
+            val exactRenderer = devices.firstOrNull {
+                normalizedIp(it.ip).equals(normalizedIp(device.ip), ignoreCase = true)
+            }
+            val dlnaRenderer = exactRenderer ?: devices.singleOrNull()
             if (dlnaRenderer != null) {
+                castStatus = "LG identificada. Enviando pelo protocolo DLNA..."
                 connectToTv(dlnaRenderer)
                 return
             }
