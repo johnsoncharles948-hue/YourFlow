@@ -54,10 +54,27 @@ class HttpVideoServer(
     private fun serveVideo(session: IHTTPSession): Response {
         val descriptor = resolver.openAssetFileDescriptor(videoUri, "r")
             ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Video unavailable")
-        val total = descriptor.length
+        val total = descriptor.length.takeIf { it > 0L }
+            ?: resolver.openFileDescriptor(videoUri, "r")?.use { it.statSize }?.takeIf { it > 0L }
+            ?: -1L
         if (total <= 0L) {
             descriptor.close()
-            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "Video size unavailable")
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "Não foi possível obter o tamanho real do arquivo (AssetFileDescriptor e statSize indisponíveis).")
+        }
+
+        // DLNA renderers commonly probe media resources with HEAD before GET.
+        // Return the same metadata as GET without opening or streaming the file body.
+        if (session.method == Method.HEAD) {
+            descriptor.close()
+            val head = newFixedLengthResponse(Response.Status.OK, mediaMimeType, "")
+            head.addHeader("Accept-Ranges", "bytes")
+            head.addHeader("Content-Length", total.toString())
+            head.addHeader("Content-Disposition", "inline; filename=\\\"$originalFileName\\\"")
+            head.addHeader("Cache-Control", "no-store")
+            head.addHeader("contentFeatures.dlna.org", DLNA_FEATURES)
+            head.addHeader("TransferMode.DLNA.ORG", "Streaming")
+            head.addHeader("RealTimeInfo.DLNA.ORG", "DLNA.ORG_TLAG=*")
+            return head
         }
 
         val range = session.headers.entries.firstOrNull { it.key.equals("range", true) }?.value
