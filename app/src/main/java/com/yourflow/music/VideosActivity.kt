@@ -324,7 +324,6 @@ class VideosActivity : ComponentActivity() {
     }
 
     @Composable
-    @Composable
     private fun VideoPlayback(video: LocalVideo, onBack: () -> Unit) {
         val context = LocalContext.current
         var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
