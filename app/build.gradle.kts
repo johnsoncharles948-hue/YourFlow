@@ -35,4 +35,6 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Connect SDK: unified discovery + playback routing (DLNA/webOS and other TV protocols).
+    implementation("com.connectsdk:connect-sdk-android:1.6.0")
 }
