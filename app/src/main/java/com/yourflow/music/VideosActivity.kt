@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import java.util.Locale
 
 private data class LocalVideo(
@@ -415,7 +416,7 @@ class VideosActivity : ComponentActivity() {
             scope.launch {
                 try {
                     val (webOsFound, dlnaFound) = kotlinx.coroutines.coroutineScope {
-                        val webOsTask = kotlinx.coroutines.async { runCatching { LgWebOsCast.discover(context) }.getOrDefault(emptyList()) }
+                        val webOsTask = async { runCatching { LgWebOsCast.discover(context) }.getOrDefault(emptyList()) }
                         val dlnaTask = kotlinx.coroutines.async { runCatching { DlnaCast.discover(context) }.getOrDefault(emptyList()) }
                         webOsTask.await() to dlnaTask.await()
                     }
