@@ -148,6 +148,9 @@ class MainActivity : ComponentActivity() {
         var listeningEvents by remember { mutableStateOf(readListeningEvents()) }
         var showSleepDialog by remember { mutableStateOf(false) }
         var sleepMinutes by remember { mutableIntStateOf(30) }
+        var customSleep by remember { mutableStateOf(false) }
+        var sleepHours by remember { mutableIntStateOf(1) }
+        var sleepExtraMinutes by remember { mutableIntStateOf(0) }
         var showDeleteDuplicates by remember { mutableStateOf(false) }
         var pendingDeleteIds by remember { mutableStateOf(emptyList<Long>()) }
         val duplicateGroups = remember(songs) { songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 } }
@@ -407,7 +410,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("Músicas","Artistas","Pastas","Playlists","Meu YourFlow").forEach { label ->
+                        listOf("Músicas","Artistas","Pastas","Playlists").forEach { label ->
                             FilterChip(selected=tab==label, onClick={tab=label; if(label != "Artistas") selectedArtist=null}, label={Text(label, maxLines=1, softWrap=false)})
                         }
                     }
@@ -426,21 +429,6 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         when(tab) {
-                             "Meu YourFlow" -> {
-                                val now=System.currentTimeMillis()
-                                val monthly=listeningEvents.filter { isSameMonth(it.timestamp,now) }
-                                val yearly=listeningEvents.filter { isSameYear(it.timestamp,now) }
-                                Text("Meu YourFlow",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
-                                Text("Músicas: "+songs.size+" • Artistas: "+artistGroups.size+" • Álbuns: "+songs.map { it.albumId }.distinct().size,color=Color.White)
-                                Text("Reproduções: "+playCounts.values.sum(),color=Color.White)
-                                Text("Tempo escutado: "+formatLongDuration(readTotalListeningMs()),color=Color.White)
-                                Spacer(Modifier.height(12.dp))
-                                Text("RETROSPECTIVA MENSAL",color=Color(0xFFC6A7FF),fontWeight=FontWeight.Bold)
-                                Text("Reproduções neste mês: "+monthly.size,color=Color.White)
-                                Text("RETROSPECTIVA ANUAL",color=Color(0xFFC6A7FF),fontWeight=FontWeight.Bold)
-                                Text("Reproduções neste ano: "+yearly.size,color=Color.White)
-                                Text("Os registros mensais e anuais começam nesta versão. O contador geral anterior foi preservado.",color=Color.Gray,fontSize=10.sp)
-                            }
                             "Limpeza" -> {
                                 val duplicates=songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 }
                                 Text("Limpeza da biblioteca",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
@@ -856,7 +844,6 @@ class MainActivity : ComponentActivity() {
                                 LinearProgressIndicator(progress=if(duration>0) (position.toFloat()/duration).coerceIn(0f,1f) else 0f,modifier=Modifier.fillMaxWidth().height(2.dp),color=Color(0xFFB58CFF),trackColor=Color(0xFF51475E))
                             }
                             IconButton(onClick={toggleFavorite(song.id)}) { Icon(if(song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Favoritar",tint=Color(0xFFE58AA7)) }
-                            IconButton(onClick={lrcLauncher.launch("text/*")}) { Icon(Icons.Default.Lyrics,"Importar letra",tint=Color(0xFFB58CFF)) }
                             IconButton(onClick={if(controller?.isPlaying==true){controller?.pause();playing=false}else{controller?.play();playing=true}}) { Icon(if(playing) Icons.Default.Pause else Icons.Default.PlayArrow,"Play/Pause",tint=Color.White) }
                         }
                       }
@@ -867,6 +854,8 @@ class MainActivity : ComponentActivity() {
                         NavIcon(Icons.Default.LibraryMusic,"Músicas"){tab="Músicas"}
                         NavIcon(Icons.Default.Folder,"Pastas"){tab="Pastas"}
                         NavIcon(Icons.Default.QueueMusic,"Playlists"){tab="Playlists"}
+                        NavIcon(Icons.Default.EmojiEvents,"Rank"){tab="Rank"}
+                        NavIcon(Icons.Default.Newspaper,"News"){tab="News"}
                         NavIcon(Icons.Default.Equalizer,"Equalizador"){showEq=true}
                     }
                 }
@@ -882,10 +871,15 @@ class MainActivity : ComponentActivity() {
             onDismissRequest={showSleepDialog=false},
             title={Text("Temporizador para dormir")},
             text={Column {
-                Text("A reprodução será interrompida ao final. O volume diminui nos últimos 15 segundos.",color=Color.Gray,fontSize=12.sp)
-                listOf(15,30,45,60).forEach { m -> Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=sleepMinutes==m,onClick={sleepMinutes=m}); Text(m.toString()+" minutos",color=Color.White) } }
+                Text("Escolha um tempo predefinido ou personalize a duração.",color=Color(0xFFCEC6D8),fontSize=12.sp)
+                listOf(15,30,45,60).forEach { m -> Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=!customSleep && sleepMinutes==m,onClick={customSleep=false;sleepMinutes=m}); Text("$m minutos",color=Color.White) } }
+                Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=customSleep,onClick={customSleep=true}); Text("Personalizado",color=Color.White,fontWeight=FontWeight.SemiBold) }
+                if(customSleep) {
+                    Text("Horas: $sleepHours",color=Color.White); Slider(value=sleepHours.toFloat(),onValueChange={sleepHours=it.toInt()},valueRange=0f..12f,steps=11)
+                    Text("Minutos: $sleepExtraMinutes",color=Color.White); Slider(value=sleepExtraMinutes.toFloat(),onValueChange={sleepExtraMinutes=it.toInt()},valueRange=0f..55f,steps=10)
+                }
             }},
-            confirmButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.START_SLEEP_TIMER").setPackage(packageName).putExtra("duration_ms",sleepMinutes*60000L));showSleepDialog=false}){Text("Iniciar")}},
+            confirmButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.START_SLEEP_TIMER").setPackage(packageName).putExtra("duration_ms",(if(customSleep) sleepHours*60+sleepExtraMinutes else sleepMinutes).coerceAtLeast(1)*60000L));showSleepDialog=false}){Text("Iniciar")}},
             dismissButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.CANCEL_SLEEP_TIMER").setPackage(packageName));showSleepDialog=false}){Text("Cancelar timer")}}
         )
         if(showDeleteDuplicates) AlertDialog(
