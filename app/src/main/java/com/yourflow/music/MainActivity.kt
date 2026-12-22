@@ -322,6 +322,7 @@ class MainActivity : ComponentActivity() {
                             Text("SUA MÚSICA. SEU RITMO.", color=Color(0xFF888394), fontSize=9.sp, fontWeight=FontWeight.SemiBold, letterSpacing=2.sp)
                         }
                         Spacer(Modifier.weight(1f))
+                        IconButton(onClick={startActivity(Intent(this@MainActivity, YtDlpImportActivity::class.java))}) { Icon(Icons.Default.Download,"Importar playlist",tint=Color(0xFFC6A7FF)) }
                         IconButton(onClick={startActivity(Intent(this@MainActivity, YtDlpProofActivity::class.java))}) { Icon(Icons.Default.BugReport,"Teste yt-dlp + MP3",tint=Color(0xFFC6A7FF)) }
                         IconButton(onClick={showSleepDialog=true}) { Icon(Icons.Default.Bedtime,"Temporizador para dormir",tint=Color(0xFFC6A7FF)) }
                         IconButton(onClick={tab="Limpeza"}) { Icon(Icons.Default.DeleteOutline,"Limpeza da biblioteca",tint=Color(0xFFC6A7FF)) }
