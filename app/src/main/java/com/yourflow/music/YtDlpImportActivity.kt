@@ -251,24 +251,40 @@ class YtDlpImportActivity : ComponentActivity() {
     private fun downloadAndImport(track: PlaylistTrack, album: String) {
         if (track.url.isBlank()) throw IllegalStateException("Link da faixa indisponível.")
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
-        val sourcePath = Python.getInstance().getModule("yt_dlp_playlist")
+        val raw = Python.getInstance().getModule("yt_dlp_playlist")
             .callAttr("download_audio", track.url, cacheDir.absolutePath).toString()
-        val source = File(sourcePath)
+        val metadata = JSONObject(raw)
+        val source = File(metadata.getString("path"))
+        val artwork = metadata.optString("thumbnail_path").takeIf { it.isNotBlank() }?.let { File(it) }
+        val title = metadata.optString("title", track.title).ifBlank { track.title }
+        val artist = metadata.optString("artist", track.artist).ifBlank { track.artist }
+        val albumName = metadata.optString("album", album).ifBlank { album }
         check(source.exists() && source.length() > 1024L) { "Arquivo de áudio não encontrado." }
         val output = File(cacheDir, "yourflow_${track.id}.mp3")
-        val session = FFmpegKit.executeWithArguments(arrayOf(
-            "-y", "-i", source.absolutePath, "-vn", "-codec:a", "libmp3lame",
-            "-b:a", "192k", output.absolutePath
+        val args = mutableListOf("-y", "-i", source.absolutePath)
+        val hasArtwork = artwork?.exists() == true && artwork.length() > 0L
+        if (hasArtwork) args.addAll(listOf("-i", artwork!!.absolutePath))
+        args.addAll(listOf("-map", "0:a:0", "-c:a", "libmp3lame", "-b:a", "192k"))
+        if (hasArtwork) {
+            args.addAll(listOf("-map", "1:v:0", "-c:v", "mjpeg", "-disposition:v:0", "attached_pic"))
+        }
+        args.addAll(listOf(
+            "-metadata", "title=$title",
+            "-metadata", "artist=$artist",
+            "-metadata", "album=$albumName",
+            "-id3v2_version", "3",
+            output.absolutePath
         ))
+        val session = FFmpegKit.executeWithArguments(args.toTypedArray())
         check(ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 1024L) {
-            "Falha ao converter a faixa para MP3."
+            "Falha ao converter a faixa ou incorporar a capa."
         }
 
         val values = ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, safeFileName(track.title) + ".mp3")
-            put(MediaStore.Audio.Media.TITLE, track.title)
-            put(MediaStore.Audio.Media.ARTIST, track.artist)
-            put(MediaStore.Audio.Media.ALBUM, album)
+            put(MediaStore.Audio.Media.DISPLAY_NAME, safeFileName(title) + ".mp3")
+            put(MediaStore.Audio.Media.TITLE, title)
+            put(MediaStore.Audio.Media.ARTIST, artist)
+            put(MediaStore.Audio.Media.ALBUM, albumName)
             put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
             if (Build.VERSION.SDK_INT >= 29) {
                 put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/YourFlow")
@@ -277,7 +293,7 @@ class YtDlpImportActivity : ComponentActivity() {
                 val folder = File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "YourFlow")
                 folder.mkdirs()
                 @Suppress("DEPRECATION")
-                put(MediaStore.Audio.Media.DATA, File(folder, safeFileName(track.title) + ".mp3").absolutePath)
+                put(MediaStore.Audio.Media.DATA, File(folder, safeFileName(title) + ".mp3").absolutePath)
             }
         }
         val uri = contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
@@ -296,6 +312,7 @@ class YtDlpImportActivity : ComponentActivity() {
             throw error
         } finally {
             source.delete()
+            artwork?.delete()
             output.delete()
         }
     }
