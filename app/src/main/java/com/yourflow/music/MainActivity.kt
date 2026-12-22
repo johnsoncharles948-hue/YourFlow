@@ -913,7 +913,7 @@ class MainActivity : ComponentActivity() {
         }
         if (showNowPlaying && selected != null) {
             key(selected!!.id) {
-                NowPlayingDialog(selected!!, selected!!.id in favorites, { toggleFavorite(selected!!.id) }, position, duration, playing, shuffle, repeatMode, lyricLines, lyricText, currentLyric, lyricsLoading, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onOpenFullLyrics = { showFullLyrics = true }, onEqualizer = { showEq = true })
+                NowPlayingDialog(selected!!, selected!!.id in favorites, { toggleFavorite(selected!!.id) }, position, duration, playing, shuffle, repeatMode, lyricLines, lyricText, currentLyric, lyricsLoading, onPositionChange = { position = it }, onPlayingChange = { playing = it }, onShuffleChange = { shuffle = it }, onRepeatChange = { repeatMode = it }, onSkipPrevious = { skipPreviousTrack() }, onSkipNext = { skipNextTrack() }, onClose = { showNowPlaying = false }, onOpenFullLyrics = { showFullLyrics = true }, onEqualizer = { showEq = true }, onShare = { val share=Intent(Intent.ACTION_SEND).apply { type="audio/*"; putExtra(Intent.EXTRA_STREAM,selected!!.uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }; startActivity(Intent.createChooser(share,"Compartilhar música")) }, onSetRingtone = { if(android.os.Build.VERSION.SDK_INT>=23 && !android.provider.Settings.System.canWrite(this@MainActivity)) startActivity(Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:$packageName"))) else runCatching { android.media.RingtoneManager.setActualDefaultRingtoneUri(this@MainActivity,android.media.RingtoneManager.TYPE_RINGTONE,selected!!.uri) } })
             }
         }
 
@@ -1130,7 +1130,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NowPlayingDialog(song: Song, isFavorite: Boolean, onToggleFavorite: () -> Unit, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, lyrics: List<LyricLine>, plainLyrics: String, currentLine: Int, lyricsLoading: Boolean, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onSkipPrevious: () -> Unit, onSkipNext: () -> Unit, onClose: () -> Unit, onOpenFullLyrics: () -> Unit, onEqualizer: () -> Unit) {
+    private fun NowPlayingDialog(song: Song, isFavorite: Boolean, onToggleFavorite: () -> Unit, position: Long, duration: Long, playing: Boolean, shuffle: Boolean, repeatMode: Int, lyrics: List<LyricLine>, plainLyrics: String, currentLine: Int, lyricsLoading: Boolean, onPositionChange: (Long) -> Unit, onPlayingChange: (Boolean) -> Unit, onShuffleChange: (Boolean) -> Unit, onRepeatChange: (Int) -> Unit, onSkipPrevious: () -> Unit, onSkipNext: () -> Unit, onClose: () -> Unit, onOpenFullLyrics: () -> Unit, onEqualizer: () -> Unit, onShare: () -> Unit, onSetRingtone: () -> Unit) {
         val ambientColor by produceState(initialValue = Color(0xFF34234F), song.id, song.albumId) {
             value = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1151,7 +1151,17 @@ class MainActivity : ComponentActivity() {
                 }.getOrDefault(Color(0xFF34234F))
             }
         }
+        var showPlayerOptions by remember { mutableStateOf(false) }
+        var showTrackDetails by remember { mutableStateOf(false) }
         val animatedAmbient by animateColorAsState(targetValue = ambientColor, animationSpec = tween(850), label = "ambientColor")
+        if(showTrackDetails) AlertDialog(onDismissRequest={showTrackDetails=false},title={Text("Detalhes da música")},text={Column {
+            Text("Título: ${song.title}",color=Color.White)
+            Text("Artista: ${song.artist}",color=Color.White)
+            Text("Álbum: ${song.album}",color=Color.White)
+            Text("Duração: ${formatTime(duration)}",color=Color.White)
+            Text("ID da mídia: ${song.id}",color=Color.Gray,fontSize=11.sp)
+            Text("Origem: biblioteca local",color=Color.Gray,fontSize=11.sp)
+        }},confirmButton={TextButton(onClick={showTrackDetails=false}){Text("Fechar")}})
         androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize()) {
                 Artwork(song, Modifier.fillMaxSize().blur(42.dp), 0)
@@ -1163,7 +1173,17 @@ class MainActivity : ComponentActivity() {
                         Text("TOCANDO AGORA", color = Color(0xFFBFA2EF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                         Text("Da sua biblioteca", color = Color.Gray, fontSize = 11.sp)
                     }
-                    Row { IconButton(onClick = onEqualizer) { Icon(Icons.Default.Equalizer, "Equalizador", tint = Color.White) } }
+                    Row {
+                        IconButton(onClick = onEqualizer) { Icon(Icons.Default.Equalizer, "Equalizador", tint = Color.White) }
+                        Box {
+                            IconButton(onClick={showPlayerOptions=true}) { Icon(Icons.Default.MoreVert,"Opções da música",tint=Color.White) }
+                            DropdownMenu(expanded=showPlayerOptions,onDismissRequest={showPlayerOptions=false}) {
+                                DropdownMenuItem(text={Text("Definir como toque")},leadingIcon={Icon(Icons.Default.Notifications,null)},onClick={showPlayerOptions=false;onSetRingtone()})
+                                DropdownMenuItem(text={Text("Compartilhar música")},leadingIcon={Icon(Icons.Default.Share,null)},onClick={showPlayerOptions=false;onShare()})
+                                DropdownMenuItem(text={Text("Detalhes da música")},leadingIcon={Icon(Icons.Default.Info,null)},onClick={showPlayerOptions=false;showTrackDetails=true})
+                            }
+                        }
+                    }
                 }
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 4.dp)
