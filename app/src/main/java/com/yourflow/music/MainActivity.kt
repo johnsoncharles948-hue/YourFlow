@@ -441,6 +441,33 @@ class MainActivity : ComponentActivity() {
                                 Text("Reproduções neste ano: "+yearly.size,color=Color.White)
                                 Text("Os registros mensais e anuais começam nesta versão. O contador geral anterior foi preservado.",color=Color.Gray,fontSize=10.sp)
                             }
+                            "Rank" -> {
+                                val topSong=songs.maxByOrNull { playCounts[it.id] ?: 0 }
+                                val topArtist=songs.groupBy { primaryArtistName(it.artist) }.maxByOrNull { g -> g.value.sumOf { playCounts[it.id] ?: 0 } }
+                                val now=System.currentTimeMillis()
+                                val monthly=listeningEvents.count { isSameMonth(it.timestamp,now) }
+                                Text("Seu Rank musical",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
+                                Text("Estatísticas baseadas no histórico registrado pelo YourFlow.",color=Color.Gray,fontSize=12.sp)
+                                Spacer(Modifier.height(12.dp))
+                                Text("MÚSICA MAIS OUVIDA",color=Color(0xFFBFA2EF),fontWeight=FontWeight.Bold,fontSize=10.sp)
+                                Text(topSong?.title ?: "Ainda sem dados",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
+                                Text("${topSong?.let { playCounts[it.id] ?: 0 } ?: 0} reproduções",color=Color.Gray,fontSize=11.sp)
+                                Spacer(Modifier.height(14.dp))
+                                Text("ARTISTA MAIS OUVIDO",color=Color(0xFFBFA2EF),fontWeight=FontWeight.Bold,fontSize=10.sp)
+                                Text(topArtist?.key ?: "Ainda sem dados",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
+                                Text("${topArtist?.value?.sumOf { playCounts[it.id] ?: 0 } ?: 0} reproduções",color=Color.Gray,fontSize=11.sp)
+                                Spacer(Modifier.height(14.dp))
+                                Text("TEMPO TOTAL OUVINDO",color=Color(0xFFBFA2EF),fontWeight=FontWeight.Bold,fontSize=10.sp)
+                                Text(formatLongDuration(readTotalListeningMs()),color=Color.White,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
+                                Text("REPRODUÇÕES NESTE MÊS",color=Color(0xFFBFA2EF),fontWeight=FontWeight.Bold,fontSize=10.sp)
+                                Text(monthly.toString(),color=Color.White,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
+                                Text("Os registros começam a contar a partir dos dados disponíveis no aplicativo. Recordes contínuos serão adicionados quando houver medição confiável.",color=Color.Gray,fontSize=10.sp)
+                            }
+                            "News" -> {
+                                Text("News",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
+                                Text("Notícias do mundo da música",color=Color(0xFFBFA2EF),fontSize=12.sp)
+                                Text("A integração com feeds RSS em português será ativada na próxima etapa. As notícias abrirão a publicação original.",color=Color.White,fontSize=14.sp)
+                            }
                             "Limpeza" -> {
                                 val duplicates=songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 }
                                 Text("Limpeza da biblioteca",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
