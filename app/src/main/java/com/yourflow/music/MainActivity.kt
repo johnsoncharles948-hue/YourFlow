@@ -1065,6 +1065,11 @@ class MainActivity : ComponentActivity() {
                 AndroidView(factory={ context -> android.webkit.WebView(context).apply {
                     settings.javaScriptEnabled=true
                     settings.domStorageEnabled=true
+                    settings.loadsImagesAutomatically=true
+                    settings.useWideViewPort=true
+                    settings.loadWithOverviewMode=true
+                    webViewClient=android.webkit.WebViewClient()
+                    webChromeClient=android.webkit.WebChromeClient()
                     loadUrl("https://www.google.com/search?q="+URLEncoder.encode("${selected!!.title} ${selected!!.artist} letra","UTF-8"))
                 } },modifier=Modifier.weight(1f).fillMaxWidth())
             }
