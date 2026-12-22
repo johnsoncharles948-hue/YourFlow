@@ -34,7 +34,7 @@ def read_playlist(url):
             "title": item.get("title") or "Faixa sem título",
             "artist": item.get("artist") or item.get("uploader") or item.get("channel") or "Artista desconhecido",
             "duration": item.get("duration") or 0,
-            "url": item.get("url") or ("https://www.youtube.com/watch?v=" + str(video_id)),
+            "url": "https://www.youtube.com/watch?v=" + str(video_id),
             "thumbnail": item.get("thumbnail") or "",
         })
     return json.dumps({
