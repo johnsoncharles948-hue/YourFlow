@@ -429,6 +429,35 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         when(tab) {
+                            "Rank" -> {
+                                val topTracks = songs.sortedByDescending { playCounts[it.id] ?: 0 }.filter { (playCounts[it.id] ?: 0) > 0 }.take(10)
+                                val topArtist = songs.groupBy { primaryArtistName(it.albumArtist.ifBlank { it.artist }) }.maxByOrNull { e -> e.value.sumOf { playCounts[it.id] ?: 0 } }
+                                Text("Seu Rank musical",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
+                                Text("Estatísticas registradas pelo YourFlow",color=Color.Gray,fontSize=12.sp)
+                                Spacer(Modifier.height(12.dp))
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    StatTile("REPRODUÇÕES",playCounts.values.sum().toString(),Modifier.weight(1f))
+                                    StatTile("TEMPO OUVINDO",formatLongDuration(readTotalListeningMs()),Modifier.weight(1f))
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    StatTile("ARTISTA MAIS OUVIDO",topArtist?.key ?: "Sem dados",Modifier.weight(1f))
+                                    StatTile("MÚSICAS NA BIBLIOTECA",songs.size.toString(),Modifier.weight(1f))
+                                }
+                                Spacer(Modifier.height(18.dp)); Text("TOP 10 MÚSICAS",color=Color(0xFFC6A7FF),fontWeight=FontWeight.Bold)
+                                if(topTracks.isEmpty()) Text("O ranking será preenchido conforme você ouvir músicas.",color=Color.Gray,fontSize=12.sp)
+                                topTracks.forEachIndexed { index,song -> Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    Text("${index+1}",color=Color(0xFFB58CFF),fontWeight=FontWeight.Bold,modifier=Modifier.width(24.dp)); Artwork(song,Modifier.size(42.dp),9)
+                                    Column(Modifier.weight(1f).padding(start=9.dp)) { Text(song.title,color=Color.White,maxLines=1); Text(song.artist,color=Color.Gray,fontSize=11.sp,maxLines=1) }
+                                    Text("${playCounts[song.id] ?: 0}x",color=Color(0xFFC6A7FF),fontSize=12.sp)
+                                } }
+                                Text("Os dados refletem apenas reproduções registradas pelo aplicativo. Recordes contínuos serão adicionados em uma próxima etapa.",color=Color.Gray,fontSize=10.sp)
+                            }
+                            "News" -> {
+                                Text("News",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
+                                Text("Notícias do mundo da música em português.",color=Color.Gray,fontSize=12.sp)
+                                Text("A integração RSS será ativada na próxima etapa.",color=Color(0xFFC6A7FF),fontSize=12.sp)
+                            }
                             "Limpeza" -> {
                                 val duplicates=songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 }
                                 Text("Limpeza da biblioteca",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
@@ -1329,6 +1358,13 @@ class MainActivity : ComponentActivity() {
             val frac=m.groupValues[3].padEnd(3,'0').take(3).toLongOrNull() ?: 0L
             LyricLine((min*60+sec)*1000+frac,m.groupValues[4].trim())
         }.sortedBy { it.timeMs }.toList()
+    }
+    @Composable
+    private fun StatTile(label:String,value:String,modifier:Modifier=Modifier) {
+        Column(modifier.background(Color(0xFF17141F),RoundedCornerShape(14.dp)).padding(12.dp)) {
+            Text(label,color=Color(0xFFBBA6D8),fontSize=9.sp,fontWeight=FontWeight.Bold)
+            Text(value,color=Color.White,fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
+        }
     }
     @Composable
     private fun NavIcon(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,onClick:()->Unit) {
