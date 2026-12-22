@@ -162,6 +162,8 @@ class MainActivity : ComponentActivity() {
         var lyricText by remember { mutableStateOf("Buscando letra automaticamente...") }
         var lyricsLoading by remember { mutableStateOf(false) }
         var showFullLyrics by remember { mutableStateOf(false) }
+        var showPasteLyrics by remember { mutableStateOf(false) }
+        var pastedLyrics by remember { mutableStateOf("") }
         var lyricLines by remember { mutableStateOf(emptyList<LyricLine>()) }
         var currentLyric by remember { mutableStateOf(0) }
         var position by remember { mutableLongStateOf(0L) }
@@ -212,6 +214,7 @@ class MainActivity : ComponentActivity() {
             if (uri != null) {
                 val raw = runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: "" }.getOrDefault("")
                 lyricLines = parseLrc(raw); lyricText = if (lyricLines.isEmpty()) raw else ""; showFullLyrics = true
+                selected?.let { song -> getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("lyrics_cache_${song.id}", JSONObject().put("syncedLyrics",raw).put("plainLyrics",if(lyricLines.isEmpty()) raw else "").toString()).apply() }
             }
         }
         LaunchedEffect(Unit) {
@@ -1035,17 +1038,32 @@ class MainActivity : ComponentActivity() {
                 }
             }
         },confirmButton={TextButton(onClick={showEq=false}){Text("Concluir")}})
+        if(showPasteLyrics && selected != null) AlertDialog(
+            onDismissRequest={showPasteLyrics=false},
+            title={Text("Colar letra da música")},
+            text={OutlinedTextField(value=pastedLyrics,onValueChange={pastedLyrics=it},modifier=Modifier.fillMaxWidth().heightIn(min=150.dp,max=320.dp),placeholder={Text("Cole aqui a letra copiada do navegador")},minLines=6,maxLines=12)},
+            confirmButton={TextButton(onClick={
+                val text=pastedLyrics.trim(); val song=selected
+                if(text.isNotBlank() && song!=null) {
+                    lyricLines=parseLrc(text); lyricText=if(lyricLines.isEmpty()) text else ""
+                    val payload=JSONObject().put("syncedLyrics",if(lyricLines.isNotEmpty()) text else "").put("plainLyrics",if(lyricLines.isEmpty()) text else "")
+                    getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString("lyrics_cache_${song.id}",payload.toString()).apply()
+                }
+                pastedLyrics="";showPasteLyrics=false;showFullLyrics=true
+            }){Text("Salvar letra")}},
+            dismissButton={TextButton(onClick={showPasteLyrics=false}){Text("Cancelar")}}
+        )
         if (showFullLyrics && selected != null) {
             FullLyricsDialog(selected!!, lyricLines, lyricText, currentLyric, lyricsLoading, position, duration, playing,
                 onClose = { showFullLyrics = false },
                 onSeek = { controller?.seekTo(it); position = it },
                 onTogglePlayback = { if (controller?.isPlaying == true) controller?.pause() else controller?.play() },
-                onPrevious = { skipPreviousTrack() }, onNext = { skipNextTrack() })
+                onPrevious = { skipPreviousTrack() }, onNext = { skipNextTrack() }, onImportLyrics = { lrcLauncher.launch("text/*") }, onPasteLyrics = { showPasteLyrics=true })
         }
     }
 
     @Composable
-    private fun FullLyricsDialog(song: Song, lines: List<LyricLine>, plainText: String, currentLine: Int, loading: Boolean, position: Long, duration: Long, playing: Boolean, onClose: () -> Unit, onSeek: (Long) -> Unit, onTogglePlayback: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit) {
+    private fun FullLyricsDialog(song: Song, lines: List<LyricLine>, plainText: String, currentLine: Int, loading: Boolean, position: Long, duration: Long, playing: Boolean, onClose: () -> Unit, onSeek: (Long) -> Unit, onTogglePlayback: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onImportLyrics: () -> Unit, onPasteLyrics: () -> Unit) {
         val lyricsListState = androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(currentLine, lines.size) {
             if (lines.isNotEmpty() && !lyricsListState.isScrollInProgress) {
@@ -1061,7 +1079,10 @@ class MainActivity : ComponentActivity() {
                             Text("LETRA DA MÚSICA", color=Color.White, fontWeight=FontWeight.Bold, fontSize=14.sp)
                             Text(song.title, color=Color(0xFFB58CFF), fontSize=11.sp, maxLines=1)
                         }
-                        Spacer(Modifier.width(48.dp))
+                        Row {
+                            IconButton(onClick=onImportLyrics) { Icon(Icons.Default.FileOpen,"Importar LRC",tint=Color.White) }
+                            IconButton(onClick=onPasteLyrics) { Icon(Icons.Default.ContentPaste,"Colar letra",tint=Color.White) }
+                        }
                     }
                     Row(Modifier.fillMaxWidth().padding(vertical=12.dp), verticalAlignment=Alignment.CenterVertically) {
                         Artwork(song, Modifier.size(58.dp), 12)
