@@ -475,19 +475,57 @@ class MainActivity : ComponentActivity() {
                                     IconButton(onClick={newsRefresh++}) { Icon(Icons.Default.Refresh,"Atualizar notícias",tint=Color(0xFFC6A7FF)) }
                                 }
                                 if(newsLoading) CircularProgressIndicator(color=Color(0xFFB58CFF),modifier=Modifier.align(Alignment.CenterHorizontally))
-                                else if(newsItems.isEmpty()) Text("Não foi possível carregar as notícias. Toque em atualizar para tentar novamente.",color=Color.Gray,fontSize=12.sp)
-                                else newsItems.forEach { item ->
-                                    Column(Modifier.fillMaxWidth().padding(vertical=6.dp).background(Color(0xFF15131D),RoundedCornerShape(14.dp)).clickable { runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(item.link))) } }.padding(13.dp)) {
-                                        Text(item.title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-                                        if(item.summary.isNotBlank()) Text(item.summary,color=Color(0xFFAAA3B5),fontSize=11.sp,maxLines=3)
-                                        Text(item.date.ifBlank { "Tenho Mais Discos Que Amigos" },color=Color(0xFFB58CFF),fontSize=10.sp)
+                                else if(newsItems.isEmpty()) {
+                                    Column(Modifier.fillMaxWidth().padding(top=12.dp).background(Color(0xFF15131D),RoundedCornerShape(18.dp)).padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                                        Icon(Icons.Default.Newspaper,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(30.dp))
+                                        Spacer(Modifier.height(8.dp))
+                                        Text("As notícias não chegaram ainda",color=Color.White,fontWeight=FontWeight.SemiBold)
+                                        Text("Confira sua conexão ou tente atualizar novamente.",color=Color(0xFFAAA3B5),fontSize=11.sp)
+                                    }
+                                } else newsItems.forEachIndexed { index,item ->
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(vertical=6.dp)
+                                            .background(Brush.linearGradient(listOf(Color(0xFF1B1724),Color(0xFF121019))),RoundedCornerShape(17.dp))
+                                            .clickable { runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(item.link))) } }
+                                            .padding(15.dp)
+                                    ) {
+                                        Row(verticalAlignment=Alignment.CenterVertically) {
+                                            Text("MÚSICA • DESTAQUE",color=Color(0xFFC6A7FF),fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)
+                                            Spacer(Modifier.weight(1f))
+                                            Text("#${index+1}",color=Color(0xFF756A85),fontSize=10.sp)
+                                        }
+                                        Spacer(Modifier.height(9.dp))
+                                        Text(item.title,color=Color(0xFFF7F3FC),fontWeight=FontWeight.SemiBold,fontSize=15.sp,lineHeight=21.sp)
+                                        if(item.summary.isNotBlank()) {
+                                            Spacer(Modifier.height(7.dp))
+                                            Text(item.summary,color=Color(0xFFB8B1C2),fontSize=12.sp,lineHeight=19.sp,maxLines=3)
+                                        }
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(item.date.ifBlank { "Tenho Mais Discos Que Amigos" },color=Color(0xFFB58CFF),fontSize=10.sp,fontWeight=FontWeight.Medium)
                                     }
                                 }
                             }
                             "Limpeza" -> {
                                 val duplicates=songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 }
-                                Text("Limpeza da biblioteca",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
-                                Text(duplicates.size.toString()+" grupos de possíveis duplicatas",color=Color(0xFFC6A7FF))
+                                Text("Limpeza da biblioteca",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
+                                Text("Encontre arquivos repetidos sem apagar nada automaticamente.",color=Color(0xFFAAA3B5),fontSize=12.sp)
+                                Spacer(Modifier.height(12.dp))
+                                Row(Modifier.fillMaxWidth().background(Color(0xFF191620),RoundedCornerShape(16.dp)).padding(15.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Possíveis duplicatas",color=Color(0xFFAAA3B5),fontSize=11.sp)
+                                        Text(duplicates.size.toString(),color=Color(0xFFC6A7FF),fontSize=26.sp,fontWeight=FontWeight.Bold)
+                                    }
+                                    Icon(Icons.Default.LibraryMusic,null,tint=Color(0xFFC6A7FF),modifier=Modifier.size(30.dp))
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                if(duplicates.isEmpty()) {
+                                    Column(Modifier.fillMaxWidth().padding(top=8.dp).background(Color(0xFF15131D),RoundedCornerShape(16.dp)).padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                                        Icon(Icons.Default.CheckCircle,null,tint=Color(0xFFB58CFF),modifier=Modifier.size(30.dp))
+                                        Spacer(Modifier.height(8.dp))
+                                        Text("Sua biblioteca está organizada",color=Color.White,fontWeight=FontWeight.SemiBold)
+                                        Text("Nenhum grupo de possíveis duplicatas foi encontrado.",color=Color(0xFFAAA3B5),fontSize=11.sp)
+                                    }
+                                }
                                 duplicates.forEach { group ->
                                     Column(Modifier.fillMaxWidth().padding(6.dp).background(Color(0xFF15131C),RoundedCornerShape(12.dp)).padding(10.dp)) {
                                         group.forEach { song ->
@@ -1048,15 +1086,35 @@ class MainActivity : ComponentActivity() {
                 dismissButton={TextButton(onClick={showAddSongs=false;pendingPlaylistSongs=emptySet()}){Text("Cancelar")}}
             )
         }
-        if(showEq) AlertDialog(onDismissRequest={showEq=false},title={Text("Equalizador")},text={
-            Column {
-                Text("Ajuste as bandas de frequência do áudio.",fontSize=12.sp,color=Color.Gray)
-                listOf("60 Hz","230 Hz","910 Hz","3,6 kHz","14 kHz").forEachIndexed { i,label ->
-                    Text(label,color=Color.White,fontSize=12.sp)
-                    Slider(value=eqBands[i].toFloat(),onValueChange={v->val new=eqBands.toMutableList();new[i]=v.toInt();eqBands=new;sendEq(i,new[i])},valueRange=-1500f..1500f)
+        if(showEq) AlertDialog(
+            onDismissRequest={showEq=false},
+            title={Text("Equalizador",color=Color.White,fontWeight=FontWeight.SemiBold)},
+            text={
+                Column {
+                    Text("Ajuste as bandas de frequência do áudio.",fontSize=13.sp,color=Color(0xFFBDB5CA))
+                    Spacer(Modifier.height(8.dp))
+                    listOf("60 Hz","230 Hz","910 Hz","3,6 kHz","14 kHz").forEachIndexed { i,label ->
+                        Text(label,color=Color(0xFFEDE8F5),fontSize=12.sp,fontWeight=FontWeight.Medium)
+                        Slider(
+                            value=eqBands[i].toFloat(),
+                            onValueChange={v->val new=eqBands.toMutableList();new[i]=v.toInt();eqBands=new;sendEq(i,new[i])},
+                            valueRange=-1500f..1500f,
+                            colors=SliderDefaults.colors(
+                                thumbColor=Color(0xFFC6A7FF),
+                                activeTrackColor=Color(0xFF9D72E8),
+                                inactiveTrackColor=Color(0xFF3C3349),
+                                activeTickColor=Color(0xFFE1D2FF),
+                                inactiveTickColor=Color(0xFF766A86)
+                            )
+                        )
+                    }
                 }
-            }
-        },confirmButton={TextButton(onClick={showEq=false}){Text("Concluir")}})
+            },
+            confirmButton={TextButton(onClick={showEq=false},colors=ButtonDefaults.textButtonColors(contentColor=Color(0xFFC6A7FF))){Text("Concluir")}},
+            containerColor=Color(0xFF191620),
+            titleContentColor=Color.White,
+            textContentColor=Color(0xFFF4F0FA)
+        )
         if(showLyricsBrowser && selected != null) androidx.compose.ui.window.Dialog(onDismissRequest={showLyricsBrowser=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
             Column(Modifier.fillMaxSize().background(Color(0xFF09080F)).padding(12.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
