@@ -40,6 +40,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -163,6 +164,7 @@ class MainActivity : ComponentActivity() {
         var lyricsLoading by remember { mutableStateOf(false) }
         var showFullLyrics by remember { mutableStateOf(false) }
         var showPasteLyrics by remember { mutableStateOf(false) }
+        var showLyricsBrowser by remember { mutableStateOf(false) }
         var pastedLyrics by remember { mutableStateOf("") }
         var lyricLines by remember { mutableStateOf(emptyList<LyricLine>()) }
         var currentLyric by remember { mutableStateOf(0) }
@@ -1038,6 +1040,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         },confirmButton={TextButton(onClick={showEq=false}){Text("Concluir")}})
+        if(showLyricsBrowser && selected != null) androidx.compose.ui.window.Dialog(onDismissRequest={showLyricsBrowser=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
+            Column(Modifier.fillMaxSize().background(Color(0xFF09080F)).padding(12.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    IconButton(onClick={showLyricsBrowser=false}) { Icon(Icons.Default.Close,"Fechar navegador",tint=Color.White) }
+                    Text("Pesquisar letra: ${selected!!.title}",color=Color.White,maxLines=1,modifier=Modifier.weight(1f))
+                    TextButton(onClick={showLyricsBrowser=false;showPasteLyrics=true}) { Text("Colar",color=Color(0xFFB58CFF)) }
+                }
+                AndroidView(factory={ context -> android.webkit.WebView(context).apply {
+                    settings.javaScriptEnabled=true
+                    settings.domStorageEnabled=true
+                    loadUrl("https://www.google.com/search?q="+URLEncoder.encode("${selected!!.title} ${selected!!.artist} letra","UTF-8"))
+                } },modifier=Modifier.weight(1f).fillMaxWidth())
+            }
+        }
         if(showPasteLyrics && selected != null) AlertDialog(
             onDismissRequest={showPasteLyrics=false},
             title={Text("Colar letra da música")},
@@ -1058,12 +1074,12 @@ class MainActivity : ComponentActivity() {
                 onClose = { showFullLyrics = false },
                 onSeek = { controller?.seekTo(it); position = it },
                 onTogglePlayback = { if (controller?.isPlaying == true) controller?.pause() else controller?.play() },
-                onPrevious = { skipPreviousTrack() }, onNext = { skipNextTrack() }, onImportLyrics = { lrcLauncher.launch("text/*") }, onPasteLyrics = { showPasteLyrics=true })
+                onPrevious = { skipPreviousTrack() }, onNext = { skipNextTrack() }, onImportLyrics = { lrcLauncher.launch("text/*") }, onPasteLyrics = { showPasteLyrics=true }, onBrowseLyrics = { showLyricsBrowser=true })
         }
     }
 
     @Composable
-    private fun FullLyricsDialog(song: Song, lines: List<LyricLine>, plainText: String, currentLine: Int, loading: Boolean, position: Long, duration: Long, playing: Boolean, onClose: () -> Unit, onSeek: (Long) -> Unit, onTogglePlayback: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onImportLyrics: () -> Unit, onPasteLyrics: () -> Unit) {
+    private fun FullLyricsDialog(song: Song, lines: List<LyricLine>, plainText: String, currentLine: Int, loading: Boolean, position: Long, duration: Long, playing: Boolean, onClose: () -> Unit, onSeek: (Long) -> Unit, onTogglePlayback: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onImportLyrics: () -> Unit, onPasteLyrics: () -> Unit, onBrowseLyrics: () -> Unit) {
         val lyricsListState = androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(currentLine, lines.size) {
             if (lines.isNotEmpty() && !lyricsListState.isScrollInProgress) {
@@ -1081,6 +1097,7 @@ class MainActivity : ComponentActivity() {
                         }
                         Row {
                             IconButton(onClick=onImportLyrics) { Icon(Icons.Default.FileOpen,"Importar LRC",tint=Color.White) }
+                            IconButton(onClick=onBrowseLyrics) { Icon(Icons.Default.Language,"Pesquisar letra",tint=Color.White) }
                             IconButton(onClick=onPasteLyrics) { Icon(Icons.Default.ContentPaste,"Colar letra",tint=Color.White) }
                         }
                     }
