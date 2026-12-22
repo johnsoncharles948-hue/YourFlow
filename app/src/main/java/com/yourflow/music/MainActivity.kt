@@ -950,7 +950,9 @@ class MainActivity : ComponentActivity() {
             }},
             confirmButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.START_SLEEP_TIMER").setPackage(packageName).putExtra("duration_ms",(if(customSleep) sleepHours*60+sleepExtraMinutes else sleepMinutes).coerceAtLeast(1)*60000L));showSleepDialog=false},colors=ButtonDefaults.textButtonColors(contentColor=Color(0xFFC6A7FF))){Text("Iniciar")}},
             dismissButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.CANCEL_SLEEP_TIMER").setPackage(packageName));showSleepDialog=false},colors=ButtonDefaults.textButtonColors(contentColor=Color(0xFFC6A7FF))){Text("Cancelar timer")}},
-            colors=AlertDialogDefaults.colors(containerColor=Color(0xFF191620),titleContentColor=Color.White,textContentColor=Color(0xFFF4F0FA))
+            containerColor=Color(0xFF191620),
+            titleContentColor=Color.White,
+            textContentColor=Color(0xFFF4F0FA)
         )
         if(showDeleteDuplicates) AlertDialog(
             onDismissRequest={showDeleteDuplicates=false;pendingDeleteIds=emptyList()},
