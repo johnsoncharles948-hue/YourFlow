@@ -407,7 +407,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("Músicas","Artistas","Pastas","Playlists","Meu YourFlow").forEach { label ->
+                        listOf("Músicas","Artistas","Pastas","Playlists").forEach { label ->
                             FilterChip(selected=tab==label, onClick={tab=label; if(label != "Artistas") selectedArtist=null}, label={Text(label, maxLines=1, softWrap=false)})
                         }
                     }
@@ -867,7 +867,8 @@ class MainActivity : ComponentActivity() {
                         NavIcon(Icons.Default.LibraryMusic,"Músicas"){tab="Músicas"}
                         NavIcon(Icons.Default.Folder,"Pastas"){tab="Pastas"}
                         NavIcon(Icons.Default.QueueMusic,"Playlists"){tab="Playlists"}
-                        NavIcon(Icons.Default.Equalizer,"Equalizador"){showEq=true}
+                        NavIcon(Icons.Default.Leaderboard,"Rank"){tab="Rank"}
+                        NavIcon(Icons.Default.Newspaper,"News"){tab="News"}
                     }
                 }
             }
