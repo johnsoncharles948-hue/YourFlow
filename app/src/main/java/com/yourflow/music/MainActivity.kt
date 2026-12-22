@@ -502,11 +502,11 @@ class MainActivity : ComponentActivity() {
                             }
                             "Músicas" -> {
                                 Text("${songs.size} faixas encontradas",color=Color.Gray,fontSize=12.sp)
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                androidx.compose.foundation.lazy.LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    filteredSongs.forEach { song ->
+                                    items(filteredSongs, key = { it.id }) { song ->
                                         Row(
                                             Modifier.fillMaxWidth()
                                                 .padding(vertical = 2.dp)
@@ -535,20 +535,20 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 Icon(
                                                     if (song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                                    "Favoritar", tint = Color(0xFFE58AA7), modifier = Modifier.size(19.dp)
+                                                    "Favoritar", tint=Color(0xFFE58AA7), modifier=Modifier.size(19.dp)
                                                 )
                                             }
                                             Box(
                                                 Modifier.size(34.dp).clickable { addSongTarget = song },
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Icon(Icons.Default.PlaylistAdd, "Adicionar à playlist", tint = Color(0xFFB58CFF), modifier = Modifier.size(19.dp))
+                                                Icon(Icons.Default.PlaylistAdd, "Adicionar à playlist", tint=Color(0xFFB58CFF), modifier=Modifier.size(19.dp))
                                             }
                                             Box(
                                                 Modifier.size(34.dp).clickable { startSong(song) },
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Icon(Icons.Default.PlayArrow, "Tocar", tint = Color.White, modifier = Modifier.size(22.dp))
+                                                Icon(Icons.Default.PlayArrow, "Tocar", tint=Color.White, modifier=Modifier.size(22.dp))
                                             }
                                         }
                                     }
