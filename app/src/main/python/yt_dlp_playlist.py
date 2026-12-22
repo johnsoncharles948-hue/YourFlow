@@ -1,3 +1,4 @@
+import glob
 import json
 import os
 from urllib.parse import urlparse
@@ -56,10 +57,25 @@ def download_audio(video_url, output_dir):
         "quiet": True,
         "no_warnings": True,
         "overwrites": True,
+        "writethumbnail": True,
     }
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(video_url, download=True)
         path = ydl.prepare_filename(info)
     if not os.path.isfile(path) or os.path.getsize(path) <= 1024:
         raise RuntimeError("O yt-dlp não produziu um arquivo de áudio válido.")
-    return path
+    base = os.path.splitext(path)[0]
+    images = [p for p in glob.glob(base + ".*") if p != path and os.path.splitext(p)[1].lower() in (".jpg", ".jpeg", ".png", ".webp")]
+    thumb = images[0] if images else ""
+    metadata = {
+        "path": path,
+        "thumbnail_path": thumb,
+        "title": info.get("track") or info.get("title") or "Faixa sem título",
+        "artist": info.get("artist") or info.get("artists") or info.get("creator") or info.get("uploader") or info.get("channel") or "Artista desconhecido",
+        "album": info.get("album") or info.get("playlist") or "YourFlow",
+        "thumbnail": info.get("thumbnail") or "",
+        "duration": info.get("duration") or 0,
+    }
+    if isinstance(metadata["artist"], list):
+        metadata["artist"] = ", ".join(str(x) for x in metadata["artist"])
+    return json.dumps(metadata, ensure_ascii=False)
