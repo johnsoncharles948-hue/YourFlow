@@ -502,11 +502,11 @@ class MainActivity : ComponentActivity() {
                             }
                             "Músicas" -> {
                                 Text("${songs.size} faixas encontradas",color=Color.Gray,fontSize=12.sp)
-                                androidx.compose.foundation.lazy.LazyColumn(
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(vertical = 8.dp),
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    items(filteredSongs, key = { it.id }) { song ->
+                                    filteredSongs.forEach { song ->
                                         Row(
                                             Modifier.fillMaxWidth()
                                                 .padding(vertical = 2.dp)
