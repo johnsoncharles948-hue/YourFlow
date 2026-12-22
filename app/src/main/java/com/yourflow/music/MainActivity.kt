@@ -148,6 +148,9 @@ class MainActivity : ComponentActivity() {
         var listeningEvents by remember { mutableStateOf(readListeningEvents()) }
         var showSleepDialog by remember { mutableStateOf(false) }
         var sleepMinutes by remember { mutableIntStateOf(30) }
+        var customHours by remember { mutableStateOf("0") }
+        var customMinutes by remember { mutableStateOf("30") }
+        var sleepCustom by remember { mutableStateOf(false) }
         var showDeleteDuplicates by remember { mutableStateOf(false) }
         var pendingDeleteIds by remember { mutableStateOf(emptyList<Long>()) }
         val duplicateGroups = remember(songs) { songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 } }
@@ -911,9 +914,18 @@ class MainActivity : ComponentActivity() {
             title={Text("Temporizador para dormir")},
             text={Column {
                 Text("A reprodução será interrompida ao final. O volume diminui nos últimos 15 segundos.",color=Color.Gray,fontSize=12.sp)
-                listOf(15,30,45,60).forEach { m -> Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=sleepMinutes==m,onClick={sleepMinutes=m}); Text(m.toString()+" minutos",color=Color.White) } }
+                listOf(15,30,45,60).forEach { m -> Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=!sleepCustom && sleepMinutes==m,onClick={sleepMinutes=m;sleepCustom=false}); Text(m.toString()+" minutos",color=Color.White) } }
+                Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=sleepCustom,onClick={sleepCustom=true}); Text("Personalizado",color=Color.White) }
+                if(sleepCustom) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value=customHours,onValueChange={customHours=it.filter(Char::isDigit).take(2)},label={Text("Horas")},modifier=Modifier.weight(1f),singleLine=true)
+                    OutlinedTextField(value=customMinutes,onValueChange={customMinutes=it.filter(Char::isDigit).take(2)},label={Text("Minutos")},modifier=Modifier.weight(1f),singleLine=true)
+                }
             }},
-            confirmButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.START_SLEEP_TIMER").setPackage(packageName).putExtra("duration_ms",sleepMinutes*60000L));showSleepDialog=false}){Text("Iniciar")}},
+            confirmButton={TextButton(onClick={
+                val mins=if(sleepCustom) (customHours.toLongOrNull() ?: 0L)*60L+(customMinutes.toLongOrNull() ?: 0L) else sleepMinutes.toLong()
+                if(mins>0L) sendBroadcast(Intent("com.yourflow.music.START_SLEEP_TIMER").setPackage(packageName).putExtra("duration_ms",mins*60000L))
+                showSleepDialog=false
+            }){Text("Iniciar")}},
             dismissButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.CANCEL_SLEEP_TIMER").setPackage(packageName));showSleepDialog=false}){Text("Cancelar timer")}}
         )
         if(showDeleteDuplicates) AlertDialog(
