@@ -333,6 +333,9 @@ class MainActivity : ComponentActivity() {
                         IconButton(onClick={startActivity(Intent(this@MainActivity, YtDlpImportActivity::class.java))}) {
                             Icon(Icons.Default.Download,"Importar playlist",tint=Color(0xFFC6A7FF))
                         }
+                        IconButton(onClick={libraryRefreshToken++}) {
+                            Icon(Icons.Default.Refresh,"Atualizar biblioteca",tint=Color(0xFFC6A7FF))
+                        }
                         Box {
                             IconButton(onClick={showQuickMenu=true}) {
                                 Icon(Icons.Default.MoreVert,"Mais opções",tint=Color(0xFFC6A7FF))
@@ -372,29 +375,6 @@ class MainActivity : ComponentActivity() {
                                 Icon(Icons.Default.Headphones, null, tint=Color(0xFFD9C4FF), modifier=Modifier.size(30.dp))
                             }
                         }
-                    }
-                    Spacer(Modifier.height(13.dp))
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF292039),Color(0xFF17141F))))
-                            .clickable { startActivity(Intent(this@MainActivity, YtDlpImportActivity::class.java)) }
-                            .padding(horizontal=14.dp, vertical=13.dp),
-                        verticalAlignment=Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(42.dp).background(Color(0xFF5A3A83).copy(alpha=0.42f),RoundedCornerShape(14.dp)),
-                            contentAlignment=Alignment.Center
-                        ) {
-                            Icon(Icons.Default.LibraryAdd,"Importar playlist",tint=Color(0xFFD9C4FF),modifier=Modifier.size(22.dp))
-                        }
-                        Column(Modifier.weight(1f).padding(start=12.dp)) {
-                            Text("IMPORTAR PLAYLIST",color=Color(0xFFC6A7FF),fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
-                            Spacer(Modifier.height(3.dp))
-                            Text("Traga suas músicas para o YourFlow",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
-                            Text("Selecione faixas e salve em MP3 com capa",color=Color(0xFFAAA3B5),fontSize=10.sp,maxLines=1)
-                        }
-                        Icon(Icons.Default.ChevronRight,null,tint=Color(0xFFBFA2EF))
                     }
                     if (songs.isNotEmpty() && tab == "Músicas") {
                         Spacer(Modifier.height(20.dp))
