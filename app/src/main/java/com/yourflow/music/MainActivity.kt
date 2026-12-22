@@ -464,14 +464,49 @@ class MainActivity : ComponentActivity() {
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     items(filteredSongs, key = { it.id }) { song ->
-                                        Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF121119), RoundedCornerShape(16.dp)).padding(horizontal=9.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                                            Artwork(song, Modifier.size(50.dp), 13)
-                                            Column(Modifier.weight(1f).clickable { startSong(song) }.padding(start=11.dp)) {
-                                                Text(song.title,color=Color.White,maxLines=1,fontWeight=FontWeight.Medium); Text(song.artist,color=Color.Gray,fontSize=12.sp,maxLines=1)
+                                        Row(
+                                            Modifier.fillMaxWidth()
+                                                .padding(vertical = 2.dp)
+                                                .background(Color(0xFF121119), RoundedCornerShape(13.dp))
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Artwork(song, Modifier.size(42.dp), 11)
+                                            Column(
+                                                Modifier.weight(1f).clickable { startSong(song) }
+                                                    .padding(start = 9.dp, end = 4.dp)
+                                            ) {
+                                                Text(
+                                                    song.title,
+                                                    color = Color.White,
+                                                    fontSize = 14.sp,
+                                                    lineHeight = 17.sp,
+                                                    maxLines = 2,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(song.artist, color = Color(0xFF96909F), fontSize = 10.sp, maxLines = 1)
                                             }
-                                            IconButton(onClick={toggleFavorite(song.id)}) { Icon(if(song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Favoritar",tint=Color(0xFFE58AA7)) }
-                                            IconButton(onClick={addSongTarget=song}) { Icon(Icons.Default.PlaylistAdd,"Adicionar à playlist",tint=Color(0xFFB58CFF)) }
-                                            IconButton(onClick={startSong(song)}) { Icon(Icons.Default.PlayArrow,"Tocar",tint=Color.White) }
+                                            Box(
+                                                Modifier.size(34.dp).clickable { toggleFavorite(song.id) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    if (song.id in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                    "Favoritar", tint = Color(0xFFE58AA7), modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                            Box(
+                                                Modifier.size(34.dp).clickable { addSongTarget = song },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Default.PlaylistAdd, "Adicionar à playlist", tint = Color(0xFFB58CFF), modifier = Modifier.size(19.dp))
+                                            }
+                                            Box(
+                                                Modifier.size(34.dp).clickable { startSong(song) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Default.PlayArrow, "Tocar", tint = Color.White, modifier = Modifier.size(22.dp))
+                                            }
                                         }
                                     }
                                 }
