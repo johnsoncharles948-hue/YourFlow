@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [ main, experiment/yt-dlp-android-proof ]
+    branches: [ main, experiment/yt-dlp-android-proof, premium/yourflow-polish ]
   workflow_dispatch:
 jobs:
   build:

@@ -89,6 +89,13 @@ private fun primaryArtistName(rawArtist: String): String {
 
 class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
+    private var libraryRefreshToken by mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        libraryRefreshToken++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val token = SessionToken(this, ComponentName(this, MusicService::class.java))
@@ -106,6 +113,7 @@ class MainActivity : ComponentActivity() {
         val artistGroups = remember(songs) { songs.groupBy { primaryArtistName(it.albumArtist.ifBlank { it.artist }) }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
         var selected by remember { mutableStateOf<Song?>(null) }
         var miniPlayerDismissed by remember { mutableStateOf(false) }
+        var showQuickMenu by remember { mutableStateOf(false) }
         var tab by remember { mutableStateOf("Músicas") }
         var selectedArtist by remember { mutableStateOf<String?>(null) }
         var hasPermission by remember { mutableStateOf(false) }
@@ -202,7 +210,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(Unit) {
             hasPermission = ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED
         }
-        LaunchedEffect(selectedFolders, hasPermission) {
+        LaunchedEffect(selectedFolders, hasPermission, libraryRefreshToken) {
             if (hasPermission) {
                 val loaded = withContext(Dispatchers.IO) { loadSongs(selectedFolders.keys) }
                 songs = loaded
@@ -322,11 +330,31 @@ class MainActivity : ComponentActivity() {
                             Text("SUA MÚSICA. SEU RITMO.", color=Color(0xFF888394), fontSize=9.sp, fontWeight=FontWeight.SemiBold, letterSpacing=2.sp)
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick={startActivity(Intent(this@MainActivity, YtDlpImportActivity::class.java))}) { Icon(Icons.Default.Download,"Importar playlist",tint=Color(0xFFC6A7FF)) }
-                        IconButton(onClick={startActivity(Intent(this@MainActivity, YtDlpProofActivity::class.java))}) { Icon(Icons.Default.BugReport,"Teste yt-dlp + MP3",tint=Color(0xFFC6A7FF)) }
-                        IconButton(onClick={showSleepDialog=true}) { Icon(Icons.Default.Bedtime,"Temporizador para dormir",tint=Color(0xFFC6A7FF)) }
-                        IconButton(onClick={tab="Limpeza"}) { Icon(Icons.Default.DeleteOutline,"Limpeza da biblioteca",tint=Color(0xFFC6A7FF)) }
-                        IconButton(onClick={startActivity(Intent(this@MainActivity, VideosActivity::class.java))}) { Icon(Icons.Default.VideoLibrary,"Abrir vídeos",tint=Color(0xFFC6A7FF)) }
+                        IconButton(onClick={startActivity(Intent(this@MainActivity, YtDlpImportActivity::class.java))}) {
+                            Icon(Icons.Default.Download,"Importar playlist",tint=Color(0xFFC6A7FF))
+                        }
+                        Box {
+                            IconButton(onClick={showQuickMenu=true}) {
+                                Icon(Icons.Default.MoreVert,"Mais opções",tint=Color(0xFFC6A7FF))
+                            }
+                            DropdownMenu(expanded=showQuickMenu,onDismissRequest={showQuickMenu=false}) {
+                                DropdownMenuItem(
+                                    text={Text("Temporizador para dormir")},
+                                    leadingIcon={Icon(Icons.Default.Bedtime,null)},
+                                    onClick={showQuickMenu=false;showSleepDialog=true}
+                                )
+                                DropdownMenuItem(
+                                    text={Text("Limpeza da biblioteca")},
+                                    leadingIcon={Icon(Icons.Default.DeleteOutline,null)},
+                                    onClick={showQuickMenu=false;tab="Limpeza"}
+                                )
+                                DropdownMenuItem(
+                                    text={Text("Biblioteca de vídeos")},
+                                    leadingIcon={Icon(Icons.Default.VideoLibrary,null)},
+                                    onClick={showQuickMenu=false;startActivity(Intent(this@MainActivity, VideosActivity::class.java))}
+                                )
+                            }
+                        }
                         Box(Modifier.size(44.dp).background(Color(0xFF211A30), RoundedCornerShape(15.dp)), contentAlignment=Alignment.Center) {
                             Icon(Icons.Default.GraphicEq, null, tint=Color(0xFFC6A7FF), modifier=Modifier.size(25.dp))
                         }
@@ -344,6 +372,29 @@ class MainActivity : ComponentActivity() {
                                 Icon(Icons.Default.Headphones, null, tint=Color(0xFFD9C4FF), modifier=Modifier.size(30.dp))
                             }
                         }
+                    }
+                    Spacer(Modifier.height(13.dp))
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF292039),Color(0xFF17141F))))
+                            .clickable { startActivity(Intent(this@MainActivity, YtDlpImportActivity::class.java)) }
+                            .padding(horizontal=14.dp, vertical=13.dp),
+                        verticalAlignment=Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).background(Color(0xFF5A3A83).copy(alpha=0.42f),RoundedCornerShape(14.dp)),
+                            contentAlignment=Alignment.Center
+                        ) {
+                            Icon(Icons.Default.LibraryAdd,"Importar playlist",tint=Color(0xFFD9C4FF),modifier=Modifier.size(22.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(start=12.dp)) {
+                            Text("IMPORTAR PLAYLIST",color=Color(0xFFC6A7FF),fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
+                            Spacer(Modifier.height(3.dp))
+                            Text("Traga suas músicas para o YourFlow",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                            Text("Selecione faixas e salve em MP3 com capa",color=Color(0xFFAAA3B5),fontSize=10.sp,maxLines=1)
+                        }
+                        Icon(Icons.Default.ChevronRight,null,tint=Color(0xFFBFA2EF))
                     }
                     if (songs.isNotEmpty() && tab == "Músicas") {
                         Spacer(Modifier.height(20.dp))

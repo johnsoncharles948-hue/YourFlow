@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -186,7 +187,22 @@ class YtDlpImportActivity : ComponentActivity() {
                                             },
                                             enabled = !busy
                                         )
-                                        Column(Modifier.weight(1f)) {
+                                        if (track.thumbnail.isNotBlank()) {
+                                            AsyncImage(
+                                                model = track.thumbnail,
+                                                contentDescription = "Capa de ${track.title}",
+                                                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        } else {
+                                            Box(
+                                                Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF30263D)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Default.MusicNote, null, tint = Color(0xFFBFA2EF))
+                                            }
+                                        }
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Text(track.title, color = Color.White, fontSize = 13.sp, maxLines = 2)
                                             Text(
                                                 track.artist + if (track.duration > 0) " • ${track.duration / 60}:${(track.duration % 60).toString().padStart(2, '0')}" else "",
