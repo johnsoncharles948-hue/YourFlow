@@ -924,18 +924,33 @@ class MainActivity : ComponentActivity() {
 
         if(showSleepDialog) AlertDialog(
             onDismissRequest={showSleepDialog=false},
-            title={Text("Temporizador para dormir")},
+            title={Text("Temporizador para dormir",color=Color.White,fontWeight=FontWeight.SemiBold)},
             text={Column {
-                Text("Escolha um tempo predefinido ou personalize a duração.",color=Color(0xFFCEC6D8),fontSize=12.sp)
-                listOf(15,30,45,60).forEach { m -> Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=!customSleep && sleepMinutes==m,onClick={customSleep=false;sleepMinutes=m}); Text("$m minutos",color=Color.White) } }
-                Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=customSleep,onClick={customSleep=true}); Text("Personalizado",color=Color.White,fontWeight=FontWeight.SemiBold) }
+                Text("Escolha um tempo predefinido ou personalize a duração.",color=Color(0xFFBDB5CA),fontSize=13.sp)
+                listOf(15,30,45,60).forEach { m ->
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        RadioButton(
+                            selected=!customSleep && sleepMinutes==m,
+                            onClick={customSleep=false;sleepMinutes=m},
+                            colors=RadioButtonDefaults.colors(selectedColor=Color(0xFFB58CFF),unselectedColor=Color(0xFF91899E))
+                        )
+                        Text("$m minutos",color=Color(0xFFF4F0FA),fontSize=15.sp)
+                    }
+                }
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    RadioButton(selected=customSleep,onClick={customSleep=true},colors=RadioButtonDefaults.colors(selectedColor=Color(0xFFB58CFF),unselectedColor=Color(0xFF91899E)))
+                    Text("Personalizado",color=Color(0xFFF4F0FA),fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+                }
                 if(customSleep) {
-                    Text("Horas: $sleepHours",color=Color.White); Slider(value=sleepHours.toFloat(),onValueChange={sleepHours=it.toInt()},valueRange=0f..12f,steps=11)
-                    Text("Minutos: $sleepExtraMinutes",color=Color.White); Slider(value=sleepExtraMinutes.toFloat(),onValueChange={sleepExtraMinutes=it.toInt()},valueRange=0f..55f,steps=10)
+                    Text("Horas: $sleepHours",color=Color.White)
+                    Slider(value=sleepHours.toFloat(),onValueChange={sleepHours=it.toInt()},valueRange=0f..12f,steps=11,colors=SliderDefaults.colors(thumbColor=Color(0xFFB58CFF),activeTrackColor=Color(0xFF9A6BE8),inactiveTrackColor=Color(0xFF51485F)))
+                    Text("Minutos: $sleepExtraMinutes",color=Color.White)
+                    Slider(value=sleepExtraMinutes.toFloat(),onValueChange={sleepExtraMinutes=it.toInt()},valueRange=0f..55f,steps=10,colors=SliderDefaults.colors(thumbColor=Color(0xFFB58CFF),activeTrackColor=Color(0xFF9A6BE8),inactiveTrackColor=Color(0xFF51485F)))
                 }
             }},
-            confirmButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.START_SLEEP_TIMER").setPackage(packageName).putExtra("duration_ms",(if(customSleep) sleepHours*60+sleepExtraMinutes else sleepMinutes).coerceAtLeast(1)*60000L));showSleepDialog=false}){Text("Iniciar")}},
-            dismissButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.CANCEL_SLEEP_TIMER").setPackage(packageName));showSleepDialog=false}){Text("Cancelar timer")}}
+            confirmButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.START_SLEEP_TIMER").setPackage(packageName).putExtra("duration_ms",(if(customSleep) sleepHours*60+sleepExtraMinutes else sleepMinutes).coerceAtLeast(1)*60000L));showSleepDialog=false},colors=ButtonDefaults.textButtonColors(contentColor=Color(0xFFC6A7FF))){Text("Iniciar")}},
+            dismissButton={TextButton(onClick={sendBroadcast(Intent("com.yourflow.music.CANCEL_SLEEP_TIMER").setPackage(packageName));showSleepDialog=false},colors=ButtonDefaults.textButtonColors(contentColor=Color(0xFFC6A7FF))){Text("Cancelar timer")}},
+            colors=AlertDialogDefaults.colors(containerColor=Color(0xFF191620),titleContentColor=Color.White,textContentColor=Color(0xFFF4F0FA))
         )
         if(showDeleteDuplicates) AlertDialog(
             onDismissRequest={showDeleteDuplicates=false;pendingDeleteIds=emptyList()},
