@@ -77,6 +77,7 @@ data class PlaybackHistory(val songId: Long, val lastPlayed: Long, val positionM
 data class Song(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val albumId: Long, val albumArtist: String = "")
 data class LyricLine(val timeMs: Long, val text: String)
 data class ListeningEvent(val songId: Long, val timestamp: Long)
+data class NewsItem(val title:String,val link:String,val summary:String,val date:String)
 
 private fun primaryArtistName(rawArtist: String): String {
     val cleaned = rawArtist.trim()
@@ -146,6 +147,9 @@ class MainActivity : ComponentActivity() {
             savePlaylists(updatedPlaylists)
         }
         var listeningEvents by remember { mutableStateOf(readListeningEvents()) }
+        var newsItems by remember { mutableStateOf(emptyList<NewsItem>()) }
+        var newsLoading by remember { mutableStateOf(false) }
+        var newsRefresh by remember { mutableIntStateOf(0) }
         var showSleepDialog by remember { mutableStateOf(false) }
         var sleepMinutes by remember { mutableIntStateOf(30) }
         var customSleep by remember { mutableStateOf(false) }
@@ -212,6 +216,13 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(Unit) {
             hasPermission = ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED
+        }
+        LaunchedEffect(tab, newsRefresh) {
+            if (tab == "News") {
+                newsLoading = true
+                newsItems = withContext(Dispatchers.IO) { fetchMusicNews() }
+                newsLoading = false
+            }
         }
         LaunchedEffect(selectedFolders, hasPermission, libraryRefreshToken) {
             if (hasPermission) {
@@ -454,9 +465,19 @@ class MainActivity : ComponentActivity() {
                                 Text("Os dados refletem apenas reproduções registradas pelo aplicativo. Recordes contínuos serão adicionados em uma próxima etapa.",color=Color.Gray,fontSize=10.sp)
                             }
                             "News" -> {
-                                Text("News",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
-                                Text("Notícias do mundo da música em português.",color=Color.Gray,fontSize=12.sp)
-                                Text("A integração RSS será ativada na próxima etapa.",color=Color(0xFFC6A7FF),fontSize=12.sp)
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) { Text("News",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold); Text("Notícias do mundo da música",color=Color.Gray,fontSize=12.sp) }
+                                    IconButton(onClick={newsRefresh++}) { Icon(Icons.Default.Refresh,"Atualizar notícias",tint=Color(0xFFC6A7FF)) }
+                                }
+                                if(newsLoading) CircularProgressIndicator(color=Color(0xFFB58CFF),modifier=Modifier.align(Alignment.CenterHorizontally))
+                                else if(newsItems.isEmpty()) Text("Não foi possível carregar as notícias. Toque em atualizar para tentar novamente.",color=Color.Gray,fontSize=12.sp)
+                                else newsItems.forEach { item ->
+                                    Column(Modifier.fillMaxWidth().padding(vertical=6.dp).background(Color(0xFF15131D),RoundedCornerShape(14.dp)).clickable { runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(item.link))) } }.padding(13.dp)) {
+                                        Text(item.title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+                                        if(item.summary.isNotBlank()) Text(item.summary,color=Color(0xFFAAA3B5),fontSize=11.sp,maxLines=3)
+                                        Text(item.date.ifBlank { "Tenho Mais Discos Que Amigos" },color=Color(0xFFB58CFF),fontSize=10.sp)
+                                    }
+                                }
                             }
                             "Limpeza" -> {
                                 val duplicates=songs.groupBy { normalizeDuplicateKey(it.title,it.artist,it.album) }.values.filter { it.size>1 }
@@ -1219,6 +1240,25 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) { null } finally { connection?.disconnect() }
     }
 
+    private fun fetchMusicNews(): List<NewsItem> {
+        val result=mutableListOf<NewsItem>()
+        var connection:HttpURLConnection?=null
+        try {
+            connection=(URL("https://www.tenhomaisdiscosqueamigos.com/feed/").openConnection() as HttpURLConnection).apply { connectTimeout=9000;readTimeout=9000;setRequestProperty("User-Agent","YourFlow/1.0 Android") }
+            if(connection.responseCode !in 200..299) return emptyList()
+            val xml=connection.inputStream.bufferedReader().use { it.readText() }
+            val items=Regex("<item\\b[^>]*>(.*?)</item>",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).findAll(xml)
+            fun tag(block:String,name:String):String {
+                val raw=Regex("<"+name+"\\b[^>]*>(.*?)</"+name+">",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).find(block)?.groupValues?.get(1).orEmpty()
+                return raw.replace(Regex("<!\\[CDATA\\[(.*?)]]>",RegexOption.DOT_MATCHES_ALL),"$1").replace(Regex("<[^>]+>")," ").replace("&amp;","&").replace("&quot;","\"").replace("&#039;","'").replace("&lt;","<").replace("&gt;",">").trim()
+            }
+            items.forEach { match ->
+                val block=match.groupValues[1]; val title=tag(block,"title"); val link=tag(block,"link")
+                if(title.isNotBlank() && link.startsWith("http")) result.add(NewsItem(title,link,android.text.Html.fromHtml(tag(block,"description"),android.text.Html.FROM_HTML_MODE_COMPACT).toString().take(220),tag(block,"pubDate")))
+            }
+        } catch (_:Exception) { } finally { connection?.disconnect() }
+        return result.distinctBy { it.link }.take(30)
+    }
     private fun formatTime(ms:Long):String { val total=(ms/1000).coerceAtLeast(0); return "%d:%02d".format(total/60,total%60) }
     private fun playSong(song: Song, librarySongs: List<Song>) {
         val c = controller ?: return
