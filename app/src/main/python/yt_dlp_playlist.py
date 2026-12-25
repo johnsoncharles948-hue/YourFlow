@@ -6,8 +6,25 @@ import yt_dlp
 
 
 def _is_youtube_url(url):
-    host = (urlparse(url).hostname or "").lower()
-    return host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com")
+    try:
+        parsed = urlparse((url or "").strip())
+        host = (parsed.hostname or "").lower().rstrip(".")
+        allowed_hosts = {
+            "youtu.be",
+            "youtube.com",
+            "www.youtube.com",
+            "m.youtube.com",
+            "music.youtube.com",
+        }
+        return (
+            parsed.scheme.lower() == "https"
+            and host in allowed_hosts
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.port in (None, 443)
+        )
+    except (TypeError, ValueError):
+        return False
 
 
 def read_playlist(url):
@@ -20,6 +37,10 @@ def read_playlist(url):
         "no_warnings": True,
         "ignoreerrors": True,
         "noplaylist": False,
+        "playlistend": 300,
+        "socket_timeout": 15,
+        "retries": 2,
+        "extractor_retries": 1,
     }
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -57,6 +78,9 @@ def download_audio(video_url, output_dir):
         "format": "bestaudio/best",
         "outtmpl": os.path.join(output_dir, "yourflow_%(id)s.%(ext)s"),
         "noplaylist": True,
+        "socket_timeout": 15,
+        "retries": 2,
+        "extractor_retries": 1,
         "quiet": True,
         "no_warnings": True,
         "overwrites": True,
