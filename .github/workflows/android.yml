@@ -22,6 +22,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Validate downloader Python syntax
+        run: python -m py_compile app/src/main/python/yt_dlp_playlist.py
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
       - name: Upload APK
