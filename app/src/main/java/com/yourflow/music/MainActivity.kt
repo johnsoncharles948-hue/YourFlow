@@ -1123,8 +1123,8 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick={showLyricsBrowser=false;showPasteLyrics=true}) { Text("Colar",color=Color(0xFFB58CFF)) }
                 }
                 AndroidView(factory={ context -> android.webkit.WebView(context).apply {
-                    settings.javaScriptEnabled=false
-                    settings.domStorageEnabled=false
+                    settings.javaScriptEnabled=true
+                    settings.domStorageEnabled=true
                     settings.loadsImagesAutomatically=true
                     settings.useWideViewPort=true
                     settings.loadWithOverviewMode=true
