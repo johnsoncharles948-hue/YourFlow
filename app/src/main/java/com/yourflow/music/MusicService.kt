@@ -40,7 +40,11 @@ class MusicService : MediaSessionService() {
         else @Suppress("DEPRECATION") registerReceiver(eqReceiver, filter)
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        // Only the app itself and Android-trusted media controllers may control playback.
+        if (!controllerInfo.isTrusted && controllerInfo.packageName != packageName) return null
+        return mediaSession
+    }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(eqReceiver) }
