@@ -1123,8 +1123,8 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick={showLyricsBrowser=false;showPasteLyrics=true}) { Text("Colar",color=Color(0xFFB58CFF)) }
                 }
                 AndroidView(factory={ context -> android.webkit.WebView(context).apply {
-                    settings.javaScriptEnabled=true
-                    settings.domStorageEnabled=true
+                    settings.javaScriptEnabled=false
+                    settings.domStorageEnabled=false
                     settings.loadsImagesAutomatically=true
                     settings.useWideViewPort=true
                     settings.loadWithOverviewMode=true
@@ -1406,7 +1406,7 @@ class MainActivity : ComponentActivity() {
             }
             items.forEach { match ->
                 val block=match.groupValues[1]; val title=tag(block,"title"); val link=tag(block,"link")
-                if(title.isNotBlank() && link.startsWith("http")) result.add(NewsItem(title,link,android.text.Html.fromHtml(tag(block,"description"),android.text.Html.FROM_HTML_MODE_COMPACT).toString().take(220),tag(block,"pubDate")))
+                if(title.isNotBlank() && link.startsWith("https://", ignoreCase = true)) result.add(NewsItem(title,link,android.text.Html.fromHtml(tag(block,"description"),android.text.Html.FROM_HTML_MODE_COMPACT).toString().take(220),tag(block,"pubDate")))
             }
         } catch (_:Exception) { } finally { connection?.disconnect() }
         return result.distinctBy { it.link }.take(30)
