@@ -8,6 +8,7 @@ import android.media.audiofx.Equalizer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -36,8 +37,7 @@ class MusicService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player!!).build()
         runCatching { equalizer = Equalizer(0, player!!.audioSessionId).apply { enabled = true } }
         val filter = IntentFilter("com.yourflow.music.SET_EQ").apply { addAction("com.yourflow.music.START_SLEEP_TIMER"); addAction("com.yourflow.music.CANCEL_SLEEP_TIMER") }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(eqReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(eqReceiver, filter)
+        ContextCompat.registerReceiver(this, eqReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
