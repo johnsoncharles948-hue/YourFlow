@@ -14,7 +14,7 @@
         <activity android:name=".VideosActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-        </activity><service android:name=".MusicService" android:foregroundServiceType="mediaPlayback" android:exported="true" android:permission="android.permission.MEDIA_CONTENT_CONTROL">
+        </activity><service android:name=".MusicService" android:foregroundServiceType="mediaPlayback" android:exported="true">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
     </application>
