@@ -1128,8 +1128,22 @@ class MainActivity : ComponentActivity() {
                     settings.loadsImagesAutomatically=true
                     settings.useWideViewPort=true
                     settings.loadWithOverviewMode=true
-                    webViewClient=android.webkit.WebViewClient()
-                    webChromeClient=android.webkit.WebChromeClient()
+                    settings.allowFileAccess=false
+                    settings.allowContentAccess=false
+                    settings.allowFileAccessFromFileURLs=false
+                    settings.allowUniversalAccessFromFileURLs=false
+                    settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    settings.safeBrowsingEnabled=true
+                    webViewClient=object : android.webkit.WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                            val target=request.url
+                            val host=target.host?.lowercase().orEmpty()
+                            val googleHost=host=="google.com" || host.endsWith(".google.com") || host=="google.com.br" || host.endsWith(".google.com.br")
+                            if (target.scheme=="https" && googleHost) return false
+                            if (target.scheme=="https") runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,target)) }
+                            return true
+                        }
+                    }
                     loadUrl("https://www.google.com/search?q="+URLEncoder.encode("${selected!!.title} ${selected!!.artist} letra","UTF-8"))
                 } },modifier=Modifier.weight(1f).fillMaxWidth())
             }
@@ -1392,7 +1406,7 @@ class MainActivity : ComponentActivity() {
             }
             items.forEach { match ->
                 val block=match.groupValues[1]; val title=tag(block,"title"); val link=tag(block,"link")
-                if(title.isNotBlank() && link.startsWith("http")) result.add(NewsItem(title,link,android.text.Html.fromHtml(tag(block,"description"),android.text.Html.FROM_HTML_MODE_COMPACT).toString().take(220),tag(block,"pubDate")))
+                if(title.isNotBlank() && link.startsWith("https://", ignoreCase = true)) result.add(NewsItem(title,link,android.text.Html.fromHtml(tag(block,"description"),android.text.Html.FROM_HTML_MODE_COMPACT).toString().take(220),tag(block,"pubDate")))
             }
         } catch (_:Exception) { } finally { connection?.disconnect() }
         return result.distinctBy { it.link }.take(30)
